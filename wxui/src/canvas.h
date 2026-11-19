@@ -10,6 +10,8 @@ public:
 
     void setChrome(Control* header, Control* status);
     void setPage(Page* page);
+    // Lay out again after controls were shown or hidden.
+    void relayout();
     void requestRedraw();
 
 private:

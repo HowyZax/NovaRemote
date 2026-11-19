@@ -12,6 +12,25 @@ Each version has a part for users and a part for developers. The Nova firmware k
 
 On firmware older than 5.18, AES and RX inputs show their settings but changes are not sent.
 
+## 0.93.1 - Nov 19 2026
+
+### For users
+
+- New Wireless Receivers page for a Zaxcom RX12 or RX8 connected to the PC instead of a Nova. Each channel shows its frequency, RF level, audio meters, transmitter name and number, battery, and transport (stop, play or record). Click a channel to change its frequency.
+- To connect, set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to PC_OR_NOVA_(38K_baud). Then pick the port in the Serial menu or use Search Serial Ports. NovaRemote opens the page by itself when a receiver answers.
+- The page is a tab on the top bar (Wireless Receivers) and in the Pages menu.
+- Not yet: scan, center frequency, single or dual mode, and encryption. The RX16 is not out yet, so its support is a guess.
+
+### For developers
+
+- `receivers.cpp` decodes `cQUICKLEVELS`, `cSUBCH`, `cSOFTVER`, `cRXFORMAT` and the receivers' `cVersion`, and builds the `cCHANNEL` and `cMODEBYTES` payloads. `wireless.cpp` is the page. The protocol is written up in `docs/RX12-RX8-protocol.md`.
+- `proto::parse` passes the source byte to its callback. For a receiver it is the receiver number.
+- The first packet after a port opens decides between a Nova and a receiver (`rx::IsReceiverPacket`). A receiver gets no Nova handshake, and Nova packets never reach the receiver code.
+- An RX8 starts with its reports off, so NovaRemote sends it an rx-format request and mode bytes every second, as `rx8_desktop` does. It does the same for an RX16 or a bare MRX. An RX12 reports without being asked.
+- `cCHANNEL` sends -1 for the side that is not changing, because rewriting a frequency retunes that side.
+- The decoder and payload builders match `rx8_desktop`'s golden frames and its three captures from a real RX8. The page has not been run against a real receiver yet.
+- `Canvas::relayout()` lays the page out again after a page shows or hides controls. `MainFrame::send` takes optional source and destination bytes; Nova traffic still uses 0 for both.
+
 ## 0.92.11 - Oct 29 2026
 
 ### For users

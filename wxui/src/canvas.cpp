@@ -56,6 +56,11 @@ void Canvas::setPage(Page* page) {
     Refresh(false);
 }
 
+void Canvas::relayout() {
+    layoutChrome();
+    Refresh(false);
+}
+
 void Canvas::requestRedraw() { Refresh(false); }
 
 void Canvas::onErase(wxEraseEvent&) {}

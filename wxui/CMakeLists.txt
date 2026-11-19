@@ -33,9 +33,11 @@ set(NOVAREMOTE_SOURCES
     src/pages_more.cpp
     src/painter.cpp
     src/protocol.cpp
+    src/receivers.cpp
     src/serial.cpp
     src/settings.cpp
     src/ui.cpp
+    src/wireless.cpp
     src/autodetect.h
     src/canvas.h
     src/geom.h
@@ -43,6 +45,7 @@ set(NOVAREMOTE_SOURCES
     src/pages.h
     src/painter.h
     src/protocol.h
+    src/receivers.h
     src/serial.h
     src/settings.h
     src/ui.h)
@@ -109,6 +112,6 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "NovaRemote"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.zaxcom.novaremote"
-        MACOSX_BUNDLE_BUNDLE_VERSION "0.92.11"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.92.11")
+        MACOSX_BUNDLE_BUNDLE_VERSION "0.93.1"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.93.1")
 endif()

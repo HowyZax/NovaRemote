@@ -20,7 +20,7 @@ std::vector<uint8_t> pack(uint8_t cmd, const std::string& data, uint8_t src, uin
     return pkt;
 }
 
-int parse(std::string& buf, const std::function<void(uint8_t, const std::string&)>& fn) {
+int parse(std::string& buf, const std::function<void(uint8_t, uint8_t, const std::string&)>& fn) {
     int errors = 0;
     while (!buf.empty()) {
         size_t magic = buf.find((char)kMagic);
@@ -42,8 +42,9 @@ int parse(std::string& buf, const std::function<void(uint8_t, const std::string&
             continue;
         }
         uint8_t cmd = (uint8_t)buf[5];
+        uint8_t src = (uint8_t)buf[3];
         std::string data = buf.substr(kHeader, len);
-        fn(cmd, data);
+        fn(cmd, src, data);
         buf.erase(0, total);
     }
     return errors;

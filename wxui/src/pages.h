@@ -6,6 +6,8 @@
 #include <memory>
 #include <string>
 
+namespace rx { class Receivers; }
+
 // AI: scene, take, and note here are the text on the Home screen. Remote_PC.cpp
 // does not apply the scene/take/note settings the PC sends. trackArmed, mix
 // cells, and Input Config do send when a port is open.
@@ -46,6 +48,11 @@ std::unique_ptr<Page> BuildHeadphoneMixPage();
 std::unique_ptr<Page> BuildInputConfigPage();
 std::unique_ptr<Page> BuildSetupPage();
 std::unique_ptr<Page> BuildTrackNamesPage();
+std::unique_ptr<Page> BuildWirelessPage();
+// Clicking a channel calls edit(module, side), both 0-based.
+void SetWirelessEdit(Page& page, std::function<void(int module, int side)> edit);
+// Returns true when cells were shown or hidden, so the page needs a new layout.
+bool SyncWirelessPage(Page& page, const rx::Receivers& receivers, const std::string& info, bool alert);
 // Deliver a changed setting to the Nova. idx is 1-based, matching the protocol.
 using SettingSink = std::function<void(const std::string&, const nova::Index&, long long)>;
 void SetMixSink(Page& outputMix, Page& trackMix, Page& headphoneMix, SettingSink sink);

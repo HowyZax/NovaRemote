@@ -3,6 +3,7 @@
 #include "meter.h"
 #include "pages.h"
 #include "protocol.h"
+#include "receivers.h"
 #include "serial.h"
 #include "settings.h"
 
@@ -27,8 +28,10 @@
 // wxApp::OnInit(); its parser rejects --port, and MainFrame reads argv itself.
 // Record arm, sample rate, frame rate, preroll, mix cells, input controls, tone,
 // and track names send real settings. Change one only when the user asked to
-// change the connected recorder.
-static const char* const kAppVersion = "0.92.11";
+// change the connected recorder. The first packet after going online decides
+// between a Nova and a wireless receiver (receivers.h); a receiver gets no Nova
+// handshake, and an RX8 gets cMODEBYTES every second instead.
+static const char* const kAppVersion = "0.93.1";
 static const float kCommsTimeout = 3.f;
 
 // Generator timecode with local flywheel between packets, as remote/timecode.lua.
@@ -128,6 +131,7 @@ private:
     std::unique_ptr<Page> mainMenu_;
     std::unique_ptr<Page> setup_;
     std::unique_ptr<Page> trackNames_;
+    std::unique_ptr<Page> wireless_;
     std::vector<Page*> history_;
     Page* current_ = nullptr;
     bool demoMeters_ = true;
@@ -144,13 +148,24 @@ private:
     TimecodeTracker generator_;
     float commsTimeout_ = 0;
     int novaFirmware_ = 0;  // hundredths from the version reply; 0 until one arrives
+    enum class Device { None, Nova, Receiver };
+    Device device_ = Device::None;
+    rx::Receivers receivers_;
+    float modeBytesTimer_ = 0;
+    bool modeBytesSent_ = false;
+    std::string receiverVersion_;  // last version text logged
     FILE* log_ = nullptr;
     uint64_t meterPackets_ = 0;
+    uint64_t receiverPackets_ = 0;
 
     void logLine(const std::string& line);
-    void send(uint8_t cmd, const std::string& data = {});
+    void send(uint8_t cmd, const std::string& data = {}, uint8_t src = 0, uint8_t dst = 0,
+              bool log = true);
     void sendVersion();
-    void handlePacket(uint8_t cmd, const std::string& data);
+    void handlePacket(uint8_t cmd, uint8_t src, const std::string& data);
+    void sendModeBytes();
+    void editFrequency(int module, int side);
+    std::string wirelessInfo(bool* alert) const;
     void applySettings();
     void sendNumber(const std::string& name, const nova::Index& idx, long long value,
                     int fallbackKind = 1, const nova::Index& fallbackBounds = {},
@@ -255,6 +270,8 @@ MainFrame::MainFrame()
     mainMenu_ = BuildMainMenuPage();
     setup_ = BuildSetupPage();
     trackNames_ = BuildTrackNamesPage();
+    wireless_ = BuildWirelessPage();
+    SetWirelessEdit(*wireless_, [this](int module, int side) { editFrequency(module, side); });
     for (int i = 1; i <= 16; ++i) {
         if (auto* b = dynamic_cast<Button*>(recordEnables_->find("Arm" + std::to_string(i)))) {
             b->click = [this, i] {
@@ -341,6 +358,7 @@ MainFrame::MainFrame()
     wireTab("TabRecord", recordEnables_.get());
     wireTab("TabInput", inputConfig_.get());
     wireTab("TabHeadphone", headphoneMix_.get());
+    wireTab("TabWireless", wireless_.get());
     wireTab("TabMainMenu", mainMenu_.get());
     if (auto* b = dynamic_cast<Button*>(header_->find("TabBack")))
         b->click = [this] { goBack(); };
@@ -413,13 +431,17 @@ static std::string Hex(const std::string& data, size_t max = 48) {
     return s;
 }
 
-void MainFrame::send(uint8_t cmd, const std::string& data) {
+void MainFrame::send(uint8_t cmd, const std::string& data, uint8_t src, uint8_t dst, bool log) {
     if (!serial_.isOpen()) return;
-    auto pkt = proto::pack(cmd, data);
+    auto pkt = proto::pack(cmd, data, src, dst);
     txBytes_ += pkt.size();
     serial_.write(pkt);
-    char head[48];
-    std::snprintf(head, sizeof(head), "TX cmd 0x%02X len %u: ", cmd, (unsigned)data.size());
+    if (!log) return;
+    char head[64];
+    if (dst)
+        std::snprintf(head, sizeof(head), "TX cmd 0x%02X to %u len %u: ", cmd, dst, (unsigned)data.size());
+    else
+        std::snprintf(head, sizeof(head), "TX cmd 0x%02X len %u: ", cmd, (unsigned)data.size());
     logLine(head + Hex(data));
 }
 
@@ -434,6 +456,11 @@ void MainFrame::goOffline(const char* why) {
     model_.transport = "stop";
     commsTimeout_ = 0;
     novaFirmware_ = 0;
+    device_ = Device::None;
+    receivers_.clear();
+    receiverVersion_.clear();
+    modeBytesTimer_ = 0;
+    modeBytesSent_ = false;
 }
 
 // Probe every port at once; onTimer calls finishAutoDetect when all have answered.
@@ -458,7 +485,7 @@ void MainFrame::startAutoDetect() {
                              std::string("PCnovaT-") + kAppVersion + "#" + nova::kProtocolVersion);
     detect_.start(ports, probe, 2.5f);
     detecting_ = true;
-    model_.status = "Searching for Nova...";
+    model_.status = "Searching for Nova or receiver...";
     refreshUi();
 }
 
@@ -482,9 +509,9 @@ void MainFrame::finishAutoDetect() {
     }
     model_.status = "Offline";
     refreshUi();
-    wxMessageBox("No Nova answered on " + std::to_string(results.size()) +
+    wxMessageBox("No Nova or wireless receiver answered on " + std::to_string(results.size()) +
                  (results.size() == 1 ? " port:\n\n" : " ports:\n\n") + report +
-                 "\nCheck the cable and that the Nova is on.",
+                 "\nCheck the cable and that the Nova or receiver is on.",
                  "Auto detect", wxOK | wxICON_INFORMATION, this);
 }
 
@@ -603,22 +630,40 @@ void MainFrame::applySettings() {
     }
 }
 
-void MainFrame::handlePacket(uint8_t cmd, const std::string& data) {
+void MainFrame::handlePacket(uint8_t cmd, uint8_t src, const std::string& data) {
     ++rxPackets_;
     commsTimeout_ = kCommsTimeout;
+    const bool fromReceiver = rx::IsReceiverPacket(cmd, data);
     if (!model_.online) {
         model_.online = true;
-        if (!settings_.has("status.text")) model_.status = "";
-        logLine("Online");
-        sendVersion();
-        send(proto::cRequest);   // ask the Nova to resend its settings
+        if (fromReceiver) {
+            device_ = Device::Receiver;
+            model_.status = "Wireless receiver";
+            logLine("Online: wireless receiver");
+            showPage(wireless_.get());
+        } else {
+            device_ = Device::Nova;
+            if (!settings_.has("status.text")) model_.status = "";
+            logLine("Online");
+            sendVersion();
+            send(proto::cRequest);   // ask the Nova to resend its settings
+        }
+    }
+    if (fromReceiver) {
+        ++receiverPackets_;
+        receivers_.handle(cmd, src, data);
+        if (receivers_.version != receiverVersion_) {
+            receiverVersion_ = receivers_.version;
+            logLine("Receiver '" + receiverVersion_ + "'");
+        }
+        return;
     }
     bool compress = false;
-    std::string src = proto::meterSourceFor(cmd, &compress);
-    if (!src.empty()) {
+    std::string meterGroup = proto::meterSourceFor(cmd, &compress);
+    if (!meterGroup.empty()) {
         ++meterPackets_;
         auto levels = proto::decodeMeters(data);
-        MeterBank::instance().setLevels(src, levels, compress);
+        MeterBank::instance().setLevels(meterGroup, levels, compress);
         // Mix8 packet byte 17 is the meter for the input selected on the Nova.
         if ((cmd == proto::cInPeaksMix8 || cmd == proto::cInPeaksMix8_COMP) && levels.size() >= 17)
             MeterBank::instance().setLevels("meters.input", std::vector<float>{ levels[16] },
@@ -728,6 +773,9 @@ void MainFrame::buildMenus() {
     pages->Append(metersId, "&Meters");
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(home_.get()); }, homeId);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(meters_.get()); }, metersId);
+    int wirelessId = wxNewId();
+    pages->Append(wirelessId, "&Wireless Receivers");
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(wireless_.get()); }, wirelessId);
     menuBar->Append(pages, "&Pages");
 
     SetMenuBar(menuBar);
@@ -765,6 +813,7 @@ void MainFrame::openNamed(const std::string& name) {
     else if (name == "MainMenu") page = mainMenu_.get();
     else if (name == "SetupMenu") page = setup_.get();
     else if (name == "TrackNames") page = trackNames_.get();
+    else if (name == "WirelessRx") page = wireless_.get();
     if (page) showPage(page);
 }
 
@@ -802,6 +851,7 @@ void MainFrame::highlightTabs() {
         { "TabRecord", recordEnables_.get() },
         { "TabInput", inputConfig_.get() },
         { "TabHeadphone", headphoneMix_.get() },
+        { "TabWireless", wireless_.get() },
         { "TabMainMenu", mainMenu_.get() },
     };
     for (const Tab& tab : tabs) {
@@ -831,9 +881,71 @@ void MainFrame::openPort(const std::string& name) {
 void MainFrame::onSerialBytes(const std::string& bytes) {
     rxBytes_ += bytes.size();
     rxBuf_.append(bytes);
-    rxErrors_ += proto::parse(rxBuf_, [this](uint8_t cmd, const std::string& data) {
-        handlePacket(cmd, data);
+    rxErrors_ += proto::parse(rxBuf_, [this](uint8_t cmd, uint8_t src, const std::string& data) {
+        handlePacket(cmd, src, data);
     });
+}
+
+// An RX8 sends meters and transmitter names only at the rates asked for in
+// cMODEBYTES, so ask every second as rx8_desktop does. The cRXFORMAT reply
+// carries each module's tuning range. 100 ms meters fit a 38400 line.
+void MainFrame::sendModeBytes() {
+    if (!modeBytesSent_)
+        logLine("Receiver: asking for meters every 100 ms and names every 1 s, repeated each second");
+    modeBytesSent_ = true;
+    send(proto::cRXFORMAT, {}, proto::kHeadAddr, 0, false);
+    for (int m = 0; m < receivers_.moduleCount(); ++m)
+        send(proto::cMODEBYTES, rx::ModeBytesPayload(100, 1000), proto::kHeadAddr, (uint8_t)m, false);
+    modeBytesTimer_ = 1.f;
+}
+
+void MainFrame::editFrequency(int module, int side) {
+    const rx::Module& m = receivers_.modules[module];
+    if (device_ != Device::Receiver || !m.present || (side == 1 && m.single)) return;
+    int lo = 0, hi = 0;
+    receivers_.frequencyRange(module, &lo, &hi);
+    const int channel = module * 2 + side + 1;
+    const int now = m.side[side].freq;
+    wxTextEntryDialog dlg(this,
+                          wxString::Format("RX %d frequency in MHz, %d.%d to %d.%d", channel,
+                                           lo / 10, lo % 10, hi / 10, hi % 10),
+                          "Frequency", wxString::Format("%d.%d", now / 10, now % 10));
+    if (dlg.ShowModal() != wxID_OK) return;
+    wxString text = dlg.GetValue();
+    text.Trim().Trim(false);
+    text.Replace(",", ".");
+    double mhz = 0;
+    const int freq = text.ToCDouble(&mhz) ? (int)std::lround(mhz * 10) : 0;
+    if (freq < lo || freq > hi) {
+        wxMessageBox(wxString::Format("Enter a frequency from %d.%d to %d.%d MHz.", lo / 10, lo % 10,
+                                      hi / 10, hi % 10),
+                     "Frequency", wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+    // The port may have dropped while the dialog was open.
+    if (device_ != Device::Receiver || !receivers_.modules[module].present) return;
+    char note[80];
+    std::snprintf(note, sizeof(note), "Set RX %d (module %d side %c) to %d.%d MHz", channel, module,
+                  side ? 'B' : 'A', freq / 10, freq % 10);
+    logLine(note);
+    send(proto::cCHANNEL, rx::FrequencyPayload(side, freq), proto::kHeadAddr, (uint8_t)module);
+}
+
+std::string MainFrame::wirelessInfo(bool* alert) const {
+    *alert = true;
+    if (device_ == Device::Nova)
+        return "A Nova is connected. This page is for an RX12, RX8 or RX16 on its own serial port.";
+    if (device_ != Device::Receiver)
+        return "No receiver. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to "
+               "PC_OR_NOVA, then pick its port in the Serial menu or Search Serial Ports.";
+    std::string name = receivers_.version.empty() ? rx::ModelName(receivers_.model) : receivers_.version;
+    if (!receivers_.anyPresent()) {
+        if (receivers_.model == rx::Model::RX12)
+            return name + "   No receiver data. Set the RX12's serial port mode to REMOTE.";
+        return name + "   Waiting for receiver data...";
+    }
+    *alert = false;
+    return name + "   Click a channel to change its frequency.";
 }
 
 void MainFrame::refreshUi() {
@@ -841,6 +953,11 @@ void MainFrame::refreshUi() {
     if (current_ == home_.get()) SyncHomePage(*home_, model_);
     if (current_ == meters_.get()) SyncMetersPage(*meters_, model_);
     if (current_ == recordEnables_.get()) SyncRecordPage(*recordEnables_, model_);
+    if (current_ == wireless_.get()) {
+        bool alert = false;
+        std::string info = wirelessInfo(&alert);
+        if (SyncWirelessPage(*wireless_, receivers_, info, alert)) canvas_->relayout();
+    }
     highlightTabs();
     if (statusLine_) {
         char buf[384];
@@ -879,6 +996,11 @@ void MainFrame::onTimer(wxTimerEvent&) {
         commsTimeout_ -= dt;
         if (commsTimeout_ <= 0) goOffline("no packets for 3 seconds");
     }
+    receivers_.tick(dt);
+    if (device_ == Device::Receiver && receivers_.needsModeBytes()) {
+        modeBytesTimer_ -= dt;
+        if (modeBytesTimer_ <= 0) sendModeBytes();
+    }
     generator_.advance(dt);
     static float meterLogTimer = 0;
     meterLogTimer += dt;
@@ -887,6 +1009,10 @@ void MainFrame::onTimer(wxTimerEvent&) {
         if (meterPackets_) {
             logLine("(" + std::to_string(meterPackets_) + " meter packets in the last 10 s)");
             meterPackets_ = 0;
+        }
+        if (receiverPackets_) {
+            logLine("(" + std::to_string(receiverPackets_) + " receiver packets in the last 10 s)");
+            receiverPackets_ = 0;
         }
     }
 

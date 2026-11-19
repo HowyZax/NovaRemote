@@ -1,5 +1,6 @@
 #include "autodetect.h"
 #include "protocol.h"
+#include "receivers.h"
 #include "serial.h"
 
 #include <chrono>
@@ -46,6 +47,11 @@ void AutoDetect::start(const std::vector<std::string>& ports, const std::vector<
                 std::string buf;
                 std::string version;
                 bool found = false;
+                bool receiver = false;
+                auto keepVersion = [&](uint8_t cmd, const std::string& data) {
+                    if (cmd == proto::cVersion && !data.empty())
+                        version = data.substr(0, data.find('\0'));
+                };
                 auto deadline = std::chrono::steady_clock::now()
                               + std::chrono::milliseconds((int)(timeoutSeconds * 1000));
                 while (!found && !job->stop && std::chrono::steady_clock::now() < deadline) {
@@ -56,28 +62,30 @@ void AutoDetect::start(const std::vector<std::string>& ports, const std::vector<
                     }
                     buf.append(rx);
                     if (buf.size() > 4096) buf.erase(0, buf.size() - 4096);
-                    proto::parse(buf, [&](uint8_t cmd, const std::string& data) {
-                        if (!IsNovaCommand(cmd)) return;
+                    proto::parse(buf, [&](uint8_t cmd, uint8_t, const std::string& data) {
+                        const bool fromReceiver = rx::IsReceiverPacket(cmd, data);
+                        if (!fromReceiver && !IsNovaCommand(cmd)) return;
                         found = true;
-                        if (cmd == proto::cVersion && !data.empty()) version = data;
+                        receiver = receiver || fromReceiver;
+                        keepVersion(cmd, data);
                     });
                     if (found && version.empty()) {
-                        // Give the Nova a moment to send its name; a bare meter
-                        // packet is enough to count as found either way.
+                        // Give the Nova or receiver a moment to send its name; a
+                        // bare meter packet is enough to count as found either way.
                         auto grace = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
                         while (version.empty() && std::chrono::steady_clock::now() < grace) {
                             std::string more = sp.readAvailable();
                             if (more.empty()) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); continue; }
                             buf.append(more);
-                            proto::parse(buf, [&](uint8_t cmd, const std::string& data) {
-                                if (cmd == proto::cVersion && !data.empty()) version = data;
+                            proto::parse(buf, [&](uint8_t cmd, uint8_t, const std::string& data) {
+                                keepVersion(cmd, data);
                             });
                         }
                     }
                 }
                 sp.close();
                 r.found = found;
-                r.note = found ? (version.empty() ? "Nova packets" : version)
+                r.note = found ? (!version.empty() ? version : receiver ? "receiver packets" : "Nova packets")
                                : (job->stop ? "cancelled" : "no answer");
             }
             std::lock_guard<std::mutex> g(job->lock);

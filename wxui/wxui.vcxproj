@@ -111,9 +111,11 @@ copy /y "$(WX_DIR)\lib\vc14x_dll\wxmsw32u_core_vc14x.dll" "$(OutDir)"</Command>
     <ClCompile Include="src\mixpages.cpp" />
     <ClCompile Include="src\painter.cpp" />
     <ClCompile Include="src\protocol.cpp" />
+    <ClCompile Include="src\receivers.cpp" />
     <ClCompile Include="src\serial.cpp" />
     <ClCompile Include="src\settings.cpp" />
     <ClCompile Include="src\ui.cpp" />
+    <ClCompile Include="src\wireless.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\autodetect.h" />
@@ -123,6 +125,7 @@ copy /y "$(WX_DIR)\lib\vc14x_dll\wxmsw32u_core_vc14x.dll" "$(OutDir)"</Command>
     <ClInclude Include="src\pages.h" />
     <ClInclude Include="src\painter.h" />
     <ClInclude Include="src\protocol.h" />
+    <ClInclude Include="src\receivers.h" />
     <ClInclude Include="src\serial.h" />
     <ClInclude Include="src\settings.h" />
     <ClInclude Include="src\ui.h" />

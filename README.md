@@ -75,6 +75,8 @@ The Nova must have the Nova Touch option installed. An ARIA or OASIS connected t
 
 A click on a mix cell, an input control, record arm, sample rate, frame rate, preroll, tone, or a track name sends that setting to the Nova.
 
+NovaRemote also runs a Zaxcom RX12 or RX8 wireless receiver plugged in instead of a Nova. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to PC_OR_NOVA_(38K_baud), then connect the same way. The Wireless Receivers page opens by itself and shows each channel's frequency, RF, audio meters, transmitter, and battery. Click a channel to change its frequency.
+
 ## Changing the program with Cursor
 
 Use Cursor. Open this folder (File, Open Folder). Use the Agent chat, the one that can edit files and run the build, rather than a chat that only answers. Before you send a task, set the model in the picker at the top of the chat. Tell the agent to read this file and `Reference\NovaSide_v5.23\README.md` before it edits.
@@ -105,6 +107,8 @@ A fast model is fine for colors, spacing, labels, and comments. In Cursor that i
 
 - `wxui\src\protocol.h`
 - `wxui\src\protocol.cpp`
+- `wxui\src\receivers.h`
+- `wxui\src\receivers.cpp`
 - `wxui\src\serial.h`
 - `wxui\src\serial.cpp`
 - `wxui\src\settings.h`
@@ -121,6 +125,8 @@ If a fast model already edited one of those files, revert the edit and run the s
 ## What the agent should already know
 
 `Reference\NovaSide_v5.23\README.md` is the contract for new features: packet layout, setting ids, the two channel maps, mix flags, and the input-page units. The AI comments at the top of the wxui files above are the short version for the PC program. `CHANGELOG.md` lists what changed in each version and which Nova firmware each feature needs, including where Nova 5.24 differs from 5.23.
+
+`docs\RX12-RX8-protocol.md` is the receiver protocol behind the Wireless Receivers page (`receivers.cpp` and `wireless.cpp`), checked against the RX12 and MRX firmware and captures from a real RX8.
 
 `Reference\lua\remote\pages` is the old screen layout. `Reference\lua\settings` and `Reference\lua\serial` are the old setting names and packet code.
 
