@@ -78,8 +78,8 @@ void Receivers::quickLevels(int m, const unsigned char* b, bool wholeUnit) {
         side.stereo = format[s] == kStereo;
         side.transport = (b[16] >> (2 * s)) & 3;
     }
-    MeterBank::instance().setLevels(MeterSource(m), { AudioLevel(b[2]), AudioLevel(b[4]),
-                                                      AudioLevel(b[7]), AudioLevel(b[8]) });
+    MeterBank::instance().setLevels(MeterSource(meterPrefix, m), { AudioLevel(b[2]), AudioLevel(b[4]),
+                                                                   AudioLevel(b[7]), AudioLevel(b[8]) });
 }
 
 bool Receivers::handle(uint8_t cmd, uint8_t src, const std::string& data) {
@@ -145,7 +145,9 @@ void Receivers::tick(float seconds) {
 }
 
 void Receivers::clear() {
+    std::string prefix = meterPrefix;
     *this = Receivers();
+    meterPrefix = prefix;
 }
 
 int Receivers::moduleCount() const {
@@ -218,8 +220,8 @@ const char* ModelName(Model m) {
     }
 }
 
-std::string MeterSource(int module) {
-    return "rx.audio." + std::to_string(module);
+std::string MeterSource(const std::string& prefix, int module) {
+    return prefix + std::to_string(module);
 }
 
 // CHANNEL_BITS: frequency A and B as little-endian 32-bit, 100 kHz units. -1

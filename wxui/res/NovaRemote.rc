@@ -1,0 +1,2 @@
+// The first icon is the one Explorer shows for NovaRemote.exe; app.cpp loads it by name.
+appicon ICON "NovaRemote.ico"

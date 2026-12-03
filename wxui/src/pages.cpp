@@ -86,7 +86,8 @@ std::unique_ptr<Panel> BuildHeader() {
     header->add(MakeTab("TabRecord", "Record|Enables"));
     header->add(MakeTab("TabInput", "Input|Config"));
     header->add(MakeTab("TabHeadphone", "Headphone|Mix"));
-    header->add(MakeTab("TabWireless", "Wireless|Receivers"));
+    header->add(MakeTab("TabNovaRx", "Nova|Receivers"));
+    header->add(MakeTab("TabWireless", "RX8|RX12"));
     header->add(MakeTab("TabMainMenu", "Main|Menu"));
     return header;
 }

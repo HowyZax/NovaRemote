@@ -130,5 +130,11 @@ copy /y "$(WX_DIR)\lib\vc14x_dll\wxmsw32u_core_vc14x.dll" "$(OutDir)"</Command>
     <ClInclude Include="src\settings.h" />
     <ClInclude Include="src\ui.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="res\NovaRemote.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="res\NovaRemote.ico" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

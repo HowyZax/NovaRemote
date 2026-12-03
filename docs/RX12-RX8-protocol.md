@@ -1,6 +1,6 @@
 # Talking to an RX12 and an RX8
 
-How a PC talks to Zaxcom's RX12 and RX8 wireless receivers. NovaRemote's Wireless Receivers page (`wxui/src/receivers.cpp` for the protocol, `wxui/src/wireless.cpp` for the page) is built from these notes.
+How a PC talks to Zaxcom's RX12 and RX8 wireless receivers. NovaRemote's RX8 / RX12 and Nova Receivers pages (`wxui/src/receivers.cpp` for the protocol, `wxui/src/wireless.cpp` for the pages) are built from these notes.
 
 Sources: `E:\Repos\mic\RX12` (the RX12 head), `E:\Repos\mic\MrX` (the receiver module inside an RX8), `E:\Repos\mic\rx8_desktop` (a working desktop app, with captures from a real RX8), and `E:\Repos\NovaTouch\devaqt\rx12` (the old `zaxrx12` screen).
 
@@ -167,11 +167,23 @@ Announcing on a network makes real units start talking to this PC. Don't do it o
 
 The MRX does not speak Dante control by itself. `MrX\source\Dante.cpp` talks to a Brooklyn Dante board over SPI. UDP is bridged as a Brooklyn "UDP packet bridge" (BHIP packet type 3): a 16-byte header, then the payload, COBS-encoded, with the SPI sentinel `0x444E5445`. The bridged UDP port is **4242**, and the payload is ZaxLAN prefixed with the magic word `ZLAN`. There is no TCP control port in this code. A PC on the Dante network still ends up exchanging ZaxLAN over UDP 4242, which is the same conversation as the direct UDP path above.
 
+## Nova's own receivers (Nova 5.26 and later)
+
+A Nova has up to two MRX modules (ports RXA and RXB), so up to four receivers, numbered 0–3. Receiver N feeds the Nova's RX inputs 2N+1 and 2N+2. From firmware 5.26 the Nova can pass its modules' packets on to the PC over the remote serial link.
+
+- **Asking.** The PC sends `cMODEBYTES` (`0x06`) with source 0 and destination 0. The payload is the same four bytes a receiver takes, in 4 ms ticks: byte 1 is the quick-levels interval and byte 2 the `cSUBCH` interval. The Nova raises them to at least 200 ms and 1 s. A 0 turns that report off. The request covers all four receivers.
+- **Keeping it going.** The Nova stops 3 s after the last request, and at once when the PC link drops. NovaRemote asks once a second, and only while the Nova Receivers page is open.
+- **What arrives.** Ordinary receiver frames with the destination byte 0 and the source byte set to the receiver number 0–3: `cQUICKLEVELS` and `cSUBCH` at the rates above (no `cSUBCH` while neither side has signal), `cSOFTVER` and `cRXFORMAT` whenever a module sends them, and both again every 5 s, rebuilt by the Nova from what the modules reported at boot. The Nova drops a whole packet rather than send part of one when its transmit buffer is nearly full.
+- **Tuning.** `cCHANNEL` (`0x04`) with source 0 and destination set to the receiver number, same payload as for a receiver: two little-endian int32 values in 100 kHz units, `-1` to leave a side alone. The Nova tunes the same way its front panel does, and accepts only 470.0–849.9 MHz. It ignores the request in Japan mode.
+- **Older firmware.** Before 5.26 the Nova sends no receiver packets to the PC (its old echo code sat behind a check that was always false). NovaRemote only asks a Nova reporting 5.26 or later.
+
+Because a Nova can send receiver frames, a receiver frame alone no longer proves the device is a receiver. See step 1 below.
+
 ## What NovaRemote does
 
 Serial only, at the 38400 8O1 NovaRemote already uses for a Nova.
 
-1. **Decide the device from the first packet.** A receiver's version string (`RX8`, `RX-12`, `RX12`, `RX16`, `MRX`) or a receiver command (`0x00`–`0x0E`, `0x66`) means a receiver. Anything else is a Nova and gets the usual handshake. A receiver gets no Nova handshake, and NovaRemote opens the Wireless Receivers page.
+1. **Decide the device.** Any packet that is not a receiver command means a Nova, which gets the usual handshake. A receiver's `cVersion` (`RX8`, `RX-12`, `RX12`, `RX16`, `MRX`) means a receiver. Otherwise, after 1.5 s of nothing but receiver commands (`0x00`–`0x0E`, `0x66`), it is a receiver. A receiver gets no Nova handshake, and NovaRemote opens the RX8 / RX12 page. With a Nova, receiver frames go to the Nova Receivers page.
 2. **Keep an RX8 reporting.** For an RX8, an RX16, or a bare MRX, send the rx-format request and mode bytes every second. An RX12 needs nothing.
 3. **Show a cell per receiver.** The cells come from quick levels, plus names from `cSUBCH` while locked. A receiver goes to "No module" after 6 seconds without quick levels. The grid is 2 by 2 for four receivers, 3 by 2 for six, and 4 wide beyond that.
 4. **Change frequency** when a channel is clicked. Send `cCHANNEL` to that receiver with `-1` for the other side. The allowed range comes from the rx-format reply when the unit sends one, otherwise 470.0–1200.0 MHz (the RX12 head's check). Side B of a single-mode receiver cannot be set on its own.

@@ -6,7 +6,9 @@
 // packet's source byte is the module address. Each module has an A and a B
 // side, so module m carries channels 2m+1 and 2m+2; in single mode only A is
 // used. An RX8 reports meters only after the PC sends cMODEBYTES. An RX12
-// reports on its own.
+// reports on its own. Nova 5.26 and later forward their own MRX packets the
+// same way, with receivers 0-3 as the source, while the PC keeps sending it
+// cMODEBYTES; app.cpp keeps those in a second Receivers with its own meterPrefix.
 
 #include <cstdint>
 #include <string>
@@ -44,6 +46,7 @@ public:
     Model model = Model::Unknown;
     std::string version;  // the unit's cVersion text, e.g. "RX8 v2-48 id=E660BCF3237E3433"
     Module modules[kMaxModules];
+    std::string meterPrefix = "rx.audio.";  // meter groups are meterPrefix + module; clear() keeps it
 
     // Decodes one packet. Returns false when it is not from a receiver.
     bool handle(uint8_t cmd, uint8_t src, const std::string& data);
@@ -65,7 +68,7 @@ bool IsReceiverPacket(uint8_t cmd, const std::string& data);
 Model ModelFromVersion(const std::string& text);
 const char* ModelName(Model m);
 // Meter group for a module: A left, A right, B left, B right.
-std::string MeterSource(int module);
+std::string MeterSource(const std::string& prefix, int module);
 
 // cCHANNEL payload that tunes one side and leaves the other alone.
 std::string FrequencyPayload(int side, int freq);

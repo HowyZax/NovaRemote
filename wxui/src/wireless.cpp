@@ -1,4 +1,6 @@
-// AI: Wireless Receivers page, after the old Lua page (NovaTouch devaqt/rx12/view.lua).
+// AI: receiver pages, after the old Lua page (NovaTouch devaqt/rx12/view.lua). app.cpp
+// builds two: RX8 / RX12 for a receiver on the serial port, and Nova Receivers for
+// the Nova's own MRX modules. Each has its own rx::Receivers and meter prefix.
 // One cell per receiver module with its A and B channels side by side; single
 // mode hides B and shows both antennas on A. Clicking a channel calls the edit
 // callback, and app.cpp asks for the frequency. The cells are built once and only
@@ -162,7 +164,7 @@ public:
     RxModuleCell* cells[kModules] = {};
     int shown = 0;
 
-    RxPage() : Page("Wireless Receivers") {}
+    explicit RxPage(const std::string& title) : Page(title) {}
 };
 
 // Cells shown for a module count: 2x2, 3x2, then four across.
@@ -200,8 +202,8 @@ bool Show(Control* c, bool visible) {
 
 } // namespace
 
-std::unique_ptr<Page> BuildWirelessPage() {
-    auto page = std::make_unique<RxPage>();
+std::unique_ptr<Page> BuildWirelessPage(const std::string& title, const std::string& meterPrefix) {
+    auto page = std::make_unique<RxPage>(title);
     page->dir = LayoutDir::Column;
     page->margin = 6;
 
@@ -231,7 +233,7 @@ std::unique_ptr<Page> BuildWirelessPage() {
             auto ch = std::make_unique<RxChannelView>();
             ch->id = "RxChannel" + std::to_string(2 * m + s + 1);
             ch->title = "RX " + std::to_string(2 * m + s + 1);
-            ch->meterL.source = ch->meterR.source = rx::MeterSource(m);
+            ch->meterL.source = ch->meterR.source = rx::MeterSource(meterPrefix, m);
             ch->meterL.tag = 2 * s + 1;
             ch->meterR.tag = 2 * s + 2;
             ch->visible = false;

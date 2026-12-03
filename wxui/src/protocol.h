@@ -5,10 +5,10 @@
 // A packet is 0xAA, checksum, length, source, destination, command. The checksum
 // is the low 8 bits of the sum of every byte from the length onward. PC commands
 // are below 0x6f, so the length is one byte. The port is 38400 8O1. The version
-// string is PCnovaT-0.93.1#01.01. NovaSide protocol.h still says PROTOCOL_VERSION
+// string is PCnovaT-0.94.0#01.01. NovaSide protocol.h still says PROTOCOL_VERSION
 // "00.01"; that string is stale. Add a command only when Reference/NovaSide_v5.23/ZaxLan.h
-// already defines it. Commands below 0x10 and cRXFORMAT come from wireless
-// receivers on the same port, not from a Nova (receivers.h).
+// already defines it. Commands below 0x10 and cRXFORMAT are receiver frames: from an
+// RX8 or RX12 on the port, or from a Nova 5.26 forwarding its MRX modules (receivers.h).
 
 #include <cstdint>
 #include <functional>

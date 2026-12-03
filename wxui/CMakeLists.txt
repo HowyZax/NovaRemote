@@ -50,6 +50,15 @@ set(NOVAREMOTE_SOURCES
     src/settings.h
     src/ui.h)
 
+# Icon: res/NovaRemote.png is the 1024 px master; the .ico and .icns are made from it.
+if(WIN32)
+    list(APPEND NOVAREMOTE_SOURCES res/NovaRemote.rc)
+elseif(APPLE)
+    set(NOVAREMOTE_ICNS "${CMAKE_CURRENT_SOURCE_DIR}/res/NovaRemote.icns")
+    set_source_files_properties(${NOVAREMOTE_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND NOVAREMOTE_SOURCES ${NOVAREMOTE_ICNS})
+endif()
+
 # ---------------------------------------------------------------- wxWidgets
 if(NOVAREMOTE_FETCH_WX)
     include(FetchContent)
@@ -112,6 +121,7 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "NovaRemote"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.zaxcom.novaremote"
-        MACOSX_BUNDLE_BUNDLE_VERSION "0.93.1"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.93.1")
+        MACOSX_BUNDLE_ICON_FILE "NovaRemote.icns"
+        MACOSX_BUNDLE_BUNDLE_VERSION "0.94.0"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.94.0")
 endif()

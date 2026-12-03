@@ -9,8 +9,28 @@ Each version has a part for users and a part for developers. The Nova firmware k
 | Connect, settings, mixes, analog and return inputs | any version with the Nova Touch option |
 | Change AES and RX inputs on Input Config | 5.18 or later |
 | Empty `cRequest` resends all settings | 5.24 or later |
+| Nova Receivers page | 5.26 or later |
 
 On firmware older than 5.18, AES and RX inputs show their settings but changes are not sent.
+
+## 0.94.0 - Dec 3 2026
+
+### For users
+
+- New Nova Receivers page for the Nova's own MRX receivers (RX 1-8): frequency, RF level, audio meters, transmitter name and number, battery, and transport. Click a channel to change its frequency. Needs Nova firmware 5.26 or later. On older firmware the page says to update.
+- Frequency changes from the PC are ignored in Japan mode.
+- The receiver tab for an RX12 or RX8 on the serial port is now called RX8 / RX12. The top bar has both tabs, and so does the Pages menu.
+- NovaRemote only asks the Nova for receiver data while the Nova Receivers page is open, so other pages are not slowed down.
+- NovaRemote has its own icon: an N made of level meters with a wireless sign, on the program file, the title bar and the taskbar.
+
+### For developers
+
+- Nova 5.26 forwards MRX frames (`cQUICKLEVELS`, `cSUBCH`, `cSOFTVER`, `cRXFORMAT`) to the PC while the PC keeps sending `cMODEBYTES`, and takes `cCHANNEL` with the destination byte as the receiver number. The details are in the "Nova's own receivers" part of `docs/RX12-RX8-protocol.md`.
+- `MainFrame` has a second `rx::Receivers` (`novaReceivers_`) and page (`novaRx_`). `Receivers::meterPrefix` keeps their meters apart (`rx.audio.` and `nova.rx.audio.`). `BuildWirelessPage` takes the page title and meter prefix.
+- Device detection changed, because a Nova can now send receiver frames. Any non-receiver packet means a Nova. A receiver's `cVersion`, or 1.5 s of receiver frames only, means a receiver. Receiver frames heard before deciding are dropped if it turns out to be a Nova.
+- `askNovaForReceivers()` sends `cMODEBYTES` (200 ms meters, 1 s names) once a second while the Nova Receivers page is shown and the Nova reports 5.26 or later.
+- Search Serial Ports reports "Nova packets" when a port sends any Nova command, even if it also sends receiver frames.
+- The icon is in `wxui/res`: `NovaRemote.png` (1024 px master), `NovaRemote.ico` (16-256 px) through `NovaRemote.rc`, and `NovaRemote.icns` for the macOS bundle (CMake `MACOSX_BUNDLE_ICON_FILE`).
 
 ## 0.93.1 - Nov 19 2026
 

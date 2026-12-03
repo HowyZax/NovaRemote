@@ -28,11 +28,20 @@
 // wxApp::OnInit(); its parser rejects --port, and MainFrame reads argv itself.
 // Record arm, sample rate, frame rate, preroll, mix cells, input controls, tone,
 // and track names send real settings. Change one only when the user asked to
-// change the connected recorder. The first packet after going online decides
-// between a Nova and a wireless receiver (receivers.h); a receiver gets no Nova
-// handshake, and an RX8 gets cMODEBYTES every second instead.
-static const char* const kAppVersion = "0.93.1";
+// change the connected recorder. Any Nova packet decides a Nova at once; a
+// wireless receiver (receivers.h) is decided by its version text or by
+// kReceiverDecideSecs of receiver-only packets, since a Nova 5.26 that is still
+// forwarding its MRX data after a restart also sends receiver packets. A
+// receiver gets no Nova handshake, and an RX8 gets cMODEBYTES every second
+// instead. Receiver packets from a Nova go to novaReceivers_, and the Nova keeps
+// sending them only while the Nova Receivers page sends cMODEBYTES each second.
+static const char* const kAppVersion = "0.94.0";
 static const float kCommsTimeout = 3.f;
+static const float kReceiverDecideSecs = 1.5f;
+static const int kNovaRxFirmware = 526;  // first Nova that forwards its MRX modules
+// Nova 5.26 ignores a PC frequency outside 470.0-849.9 MHz (UpdateRxFreqCommon).
+static const int kNovaRxLowestFreq = 4700;
+static const int kNovaRxHighestFreq = 8499;
 
 // Generator timecode with local flywheel between packets, as remote/timecode.lua.
 struct TimecodeTracker {
@@ -132,6 +141,7 @@ private:
     std::unique_ptr<Page> setup_;
     std::unique_ptr<Page> trackNames_;
     std::unique_ptr<Page> wireless_;
+    std::unique_ptr<Page> novaRx_;
     std::vector<Page*> history_;
     Page* current_ = nullptr;
     bool demoMeters_ = true;
@@ -151,8 +161,12 @@ private:
     enum class Device { None, Nova, Receiver };
     Device device_ = Device::None;
     rx::Receivers receivers_;
+    rx::Receivers novaReceivers_;   // the Nova's own MRX modules
+    float receiverOnlySecs_ = -1;   // seconds of receiver packets before deciding the device; -1 none yet
     float modeBytesTimer_ = 0;
     bool modeBytesSent_ = false;
+    float novaRxTimer_ = 0;
+    bool novaRxAsked_ = false;
     std::string receiverVersion_;  // last version text logged
     FILE* log_ = nullptr;
     uint64_t meterPackets_ = 0;
@@ -164,8 +178,11 @@ private:
     void sendVersion();
     void handlePacket(uint8_t cmd, uint8_t src, const std::string& data);
     void sendModeBytes();
-    void editFrequency(int module, int side);
+    void becomeReceiver();
+    void askNovaForReceivers();
+    void editFrequency(bool nova, int module, int side);
     std::string wirelessInfo(bool* alert) const;
+    std::string novaRxInfo(bool* alert) const;
     void applySettings();
     void sendNumber(const std::string& name, const nova::Index& idx, long long value,
                     int fallbackKind = 1, const nova::Index& fallbackBounds = {},
@@ -207,6 +224,9 @@ bool App::OnInit() {
 MainFrame::MainFrame()
     : wxFrame(nullptr, wxID_ANY, "NovaRemote", wxDefaultPosition, wxSize(1280, 800))
 {
+#ifdef __WXMSW__
+    SetIcons(wxIconBundle("appicon", nullptr));   // res/NovaRemote.rc; macOS takes the bundle icon
+#endif
     SetBackgroundColour(*wxBLACK);
     canvas_ = new Canvas(this);
     SetMinClientSize(wxSize(960, 600));
@@ -270,8 +290,11 @@ MainFrame::MainFrame()
     mainMenu_ = BuildMainMenuPage();
     setup_ = BuildSetupPage();
     trackNames_ = BuildTrackNamesPage();
-    wireless_ = BuildWirelessPage();
-    SetWirelessEdit(*wireless_, [this](int module, int side) { editFrequency(module, side); });
+    wireless_ = BuildWirelessPage("RX8 / RX12", receivers_.meterPrefix);
+    SetWirelessEdit(*wireless_, [this](int module, int side) { editFrequency(false, module, side); });
+    novaReceivers_.meterPrefix = "nova.rx.audio.";
+    novaRx_ = BuildWirelessPage("Nova Receivers", novaReceivers_.meterPrefix);
+    SetWirelessEdit(*novaRx_, [this](int module, int side) { editFrequency(true, module, side); });
     for (int i = 1; i <= 16; ++i) {
         if (auto* b = dynamic_cast<Button*>(recordEnables_->find("Arm" + std::to_string(i)))) {
             b->click = [this, i] {
@@ -358,6 +381,7 @@ MainFrame::MainFrame()
     wireTab("TabRecord", recordEnables_.get());
     wireTab("TabInput", inputConfig_.get());
     wireTab("TabHeadphone", headphoneMix_.get());
+    wireTab("TabNovaRx", novaRx_.get());
     wireTab("TabWireless", wireless_.get());
     wireTab("TabMainMenu", mainMenu_.get());
     if (auto* b = dynamic_cast<Button*>(header_->find("TabBack")))
@@ -458,9 +482,13 @@ void MainFrame::goOffline(const char* why) {
     novaFirmware_ = 0;
     device_ = Device::None;
     receivers_.clear();
+    novaReceivers_.clear();
     receiverVersion_.clear();
+    receiverOnlySecs_ = -1;
     modeBytesTimer_ = 0;
     modeBytesSent_ = false;
+    novaRxTimer_ = 0;
+    novaRxAsked_ = false;
 }
 
 // Probe every port at once; onTimer calls finishAutoDetect when all have answered.
@@ -636,21 +664,29 @@ void MainFrame::handlePacket(uint8_t cmd, uint8_t src, const std::string& data) 
     const bool fromReceiver = rx::IsReceiverPacket(cmd, data);
     if (!model_.online) {
         model_.online = true;
-        if (fromReceiver) {
-            device_ = Device::Receiver;
-            model_.status = "Wireless receiver";
-            logLine("Online: wireless receiver");
-            showPage(wireless_.get());
-        } else {
+        model_.status = "Connecting...";
+    }
+    if (device_ == Device::None) {
+        if (!fromReceiver) {
             device_ = Device::Nova;
+            receivers_.clear();   // anything heard so far was the Nova forwarding its MRX data
+            receiverOnlySecs_ = -1;
             if (!settings_.has("status.text")) model_.status = "";
             logLine("Online");
             sendVersion();
             send(proto::cRequest);   // ask the Nova to resend its settings
+        } else if (cmd == proto::cVersion || receiverOnlySecs_ >= kReceiverDecideSecs) {
+            becomeReceiver();
+        } else if (receiverOnlySecs_ < 0) {
+            receiverOnlySecs_ = 0;   // onTimer counts up while only receiver packets arrive
         }
     }
     if (fromReceiver) {
         ++receiverPackets_;
+        if (device_ == Device::Nova) {
+            novaReceivers_.handle(cmd, src, data);
+            return;
+        }
         receivers_.handle(cmd, src, data);
         if (receivers_.version != receiverVersion_) {
             receiverVersion_ = receivers_.version;
@@ -773,8 +809,11 @@ void MainFrame::buildMenus() {
     pages->Append(metersId, "&Meters");
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(home_.get()); }, homeId);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(meters_.get()); }, metersId);
+    int novaRxId = wxNewId();
+    pages->Append(novaRxId, "&Nova Receivers");
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(novaRx_.get()); }, novaRxId);
     int wirelessId = wxNewId();
-    pages->Append(wirelessId, "&Wireless Receivers");
+    pages->Append(wirelessId, "&RX8 / RX12 Receivers");
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showPage(wireless_.get()); }, wirelessId);
     menuBar->Append(pages, "&Pages");
 
@@ -814,6 +853,7 @@ void MainFrame::openNamed(const std::string& name) {
     else if (name == "SetupMenu") page = setup_.get();
     else if (name == "TrackNames") page = trackNames_.get();
     else if (name == "WirelessRx") page = wireless_.get();
+    else if (name == "NovaRx") page = novaRx_.get();
     if (page) showPage(page);
 }
 
@@ -851,6 +891,7 @@ void MainFrame::highlightTabs() {
         { "TabRecord", recordEnables_.get() },
         { "TabInput", inputConfig_.get() },
         { "TabHeadphone", headphoneMix_.get() },
+        { "TabNovaRx", novaRx_.get() },
         { "TabWireless", wireless_.get() },
         { "TabMainMenu", mainMenu_.get() },
     };
@@ -899,11 +940,36 @@ void MainFrame::sendModeBytes() {
     modeBytesTimer_ = 1.f;
 }
 
-void MainFrame::editFrequency(int module, int side) {
-    const rx::Module& m = receivers_.modules[module];
-    if (device_ != Device::Receiver || !m.present || (side == 1 && m.single)) return;
+void MainFrame::becomeReceiver() {
+    device_ = Device::Receiver;
+    model_.status = "Wireless receiver";
+    logLine("Online: wireless receiver");
+    showPage(wireless_.get());
+}
+
+// The Nova forwards its MRX packets for 3 s after each request, so ask every
+// second while the Nova Receivers page is shown. The Nova treats the request
+// as one for all four receivers, so one packet to receiver 0 is enough.
+void MainFrame::askNovaForReceivers() {
+    if (!novaRxAsked_)
+        logLine("Nova receivers: asking for meters every 200 ms and names every 1 s, repeated each second");
+    novaRxAsked_ = true;
+    send(proto::cMODEBYTES, rx::ModeBytesPayload(200, 1000), 0, 0, false);
+    novaRxTimer_ = 1.f;
+}
+
+void MainFrame::editFrequency(bool nova, int module, int side) {
+    rx::Receivers& set = nova ? novaReceivers_ : receivers_;
+    const Device owner = nova ? Device::Nova : Device::Receiver;
+    const rx::Module& m = set.modules[module];
+    if (device_ != owner || !m.present || (side == 1 && m.single)) return;
+    if (nova && novaFirmware_ < kNovaRxFirmware) return;
     int lo = 0, hi = 0;
-    receivers_.frequencyRange(module, &lo, &hi);
+    set.frequencyRange(module, &lo, &hi);
+    if (nova) {
+        lo = std::max(lo, kNovaRxLowestFreq);
+        hi = std::min(hi, kNovaRxHighestFreq);
+    }
     const int channel = module * 2 + side + 1;
     const int now = m.side[side].freq;
     wxTextEntryDialog dlg(this,
@@ -923,18 +989,38 @@ void MainFrame::editFrequency(int module, int side) {
         return;
     }
     // The port may have dropped while the dialog was open.
-    if (device_ != Device::Receiver || !receivers_.modules[module].present) return;
-    char note[80];
-    std::snprintf(note, sizeof(note), "Set RX %d (module %d side %c) to %d.%d MHz", channel, module,
-                  side ? 'B' : 'A', freq / 10, freq % 10);
+    if (device_ != owner || !set.modules[module].present) return;
+    char note[96];
+    std::snprintf(note, sizeof(note), "Set %sRX %d (module %d side %c) to %d.%d MHz", nova ? "Nova " : "",
+                  channel, module, side ? 'B' : 'A', freq / 10, freq % 10);
     logLine(note);
-    send(proto::cCHANNEL, rx::FrequencyPayload(side, freq), proto::kHeadAddr, (uint8_t)module);
+    // A Nova reads the receiver from the destination byte and wants source 0 like every PC packet.
+    send(proto::cCHANNEL, rx::FrequencyPayload(side, freq), nova ? 0 : proto::kHeadAddr, (uint8_t)module);
+}
+
+std::string MainFrame::novaRxInfo(bool* alert) const {
+    *alert = true;
+    if (device_ == Device::Receiver)
+        return "A wireless receiver is connected, not a Nova. Its channels are on the RX8 / RX12 tab.";
+    if (device_ != Device::Nova)
+        return "No Nova. Connect a Nova with MRX receiver modules to see them here.";
+    if (novaFirmware_ == 0) return "Waiting for the Nova's version...";
+    char buf[160];
+    if (novaFirmware_ < kNovaRxFirmware) {
+        std::snprintf(buf, sizeof(buf), "Nova firmware %d.%02d does not send its receivers. Update the Nova to %d.%02d or later.",
+                      novaFirmware_ / 100, novaFirmware_ % 100, kNovaRxFirmware / 100, kNovaRxFirmware % 100);
+        return buf;
+    }
+    if (!novaReceivers_.anyPresent()) return "Waiting for receiver data from the Nova...";
+    *alert = false;
+    return "Nova receivers RX 1-8. Click a channel to change its frequency (not in Japan mode).";
 }
 
 std::string MainFrame::wirelessInfo(bool* alert) const {
     *alert = true;
     if (device_ == Device::Nova)
-        return "A Nova is connected. This page is for an RX12, RX8 or RX16 on its own serial port.";
+        return "A Nova is connected. Its receivers are on the Nova Receivers tab. This tab is for an RX12, "
+               "RX8 or RX16 on its own serial port.";
     if (device_ != Device::Receiver)
         return "No receiver. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to "
                "PC_OR_NOVA, then pick its port in the Serial menu or Search Serial Ports.";
@@ -957,6 +1043,11 @@ void MainFrame::refreshUi() {
         bool alert = false;
         std::string info = wirelessInfo(&alert);
         if (SyncWirelessPage(*wireless_, receivers_, info, alert)) canvas_->relayout();
+    }
+    if (current_ == novaRx_.get()) {
+        bool alert = false;
+        std::string info = novaRxInfo(&alert);
+        if (SyncWirelessPage(*novaRx_, novaReceivers_, info, alert)) canvas_->relayout();
     }
     highlightTabs();
     if (statusLine_) {
@@ -996,10 +1087,21 @@ void MainFrame::onTimer(wxTimerEvent&) {
         commsTimeout_ -= dt;
         if (commsTimeout_ <= 0) goOffline("no packets for 3 seconds");
     }
+    if (device_ == Device::None && receiverOnlySecs_ >= 0) {
+        receiverOnlySecs_ += dt;
+        if (receiverOnlySecs_ >= kReceiverDecideSecs) becomeReceiver();
+    }
     receivers_.tick(dt);
+    novaReceivers_.tick(dt);
     if (device_ == Device::Receiver && receivers_.needsModeBytes()) {
         modeBytesTimer_ -= dt;
         if (modeBytesTimer_ <= 0) sendModeBytes();
+    }
+    if (device_ == Device::Nova && novaFirmware_ >= kNovaRxFirmware && current_ == novaRx_.get()) {
+        novaRxTimer_ -= dt;
+        if (novaRxTimer_ <= 0) askNovaForReceivers();
+    } else {
+        novaRxTimer_ = 0;   // ask at once when the page opens again
     }
     generator_.advance(dt);
     static float meterLogTimer = 0;

@@ -48,7 +48,9 @@ std::unique_ptr<Page> BuildHeadphoneMixPage();
 std::unique_ptr<Page> BuildInputConfigPage();
 std::unique_ptr<Page> BuildSetupPage();
 std::unique_ptr<Page> BuildTrackNamesPage();
-std::unique_ptr<Page> BuildWirelessPage();
+// One page per set of receivers: the RX8 / RX12 port and the Nova's own MRX
+// modules. meterPrefix must match that set's rx::Receivers::meterPrefix.
+std::unique_ptr<Page> BuildWirelessPage(const std::string& title, const std::string& meterPrefix);
 // Clicking a channel calls edit(module, side), both 0-based.
 void SetWirelessEdit(Page& page, std::function<void(int module, int side)> edit);
 // Returns true when cells were shown or hidden, so the page needs a new layout.

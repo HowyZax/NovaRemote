@@ -75,7 +75,9 @@ The Nova must have the Nova Touch option installed. An ARIA or OASIS connected t
 
 A click on a mix cell, an input control, record arm, sample rate, frame rate, preroll, tone, or a track name sends that setting to the Nova.
 
-NovaRemote also runs a Zaxcom RX12 or RX8 wireless receiver plugged in instead of a Nova. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to PC_OR_NOVA_(38K_baud), then connect the same way. The Wireless Receivers page opens by itself and shows each channel's frequency, RF, audio meters, transmitter, and battery. Click a channel to change its frequency.
+NovaRemote also runs a Zaxcom RX12 or RX8 wireless receiver plugged in instead of a Nova. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to PC_OR_NOVA_(38K_baud), then connect the same way. The RX8 / RX12 page opens by itself and shows each channel's frequency, RF, audio meters, transmitter, and battery. Click a channel to change its frequency.
+
+With a Nova on firmware 5.26 or later, the Nova Receivers tab shows the Nova's own MRX receivers (RX 1-8) the same way. Click a channel to change its frequency, except in Japan mode.
 
 ## Changing the program with Cursor
 
@@ -126,7 +128,7 @@ If a fast model already edited one of those files, revert the edit and run the s
 
 `Reference\NovaSide_v5.23\README.md` is the contract for new features: packet layout, setting ids, the two channel maps, mix flags, and the input-page units. The AI comments at the top of the wxui files above are the short version for the PC program. `CHANGELOG.md` lists what changed in each version and which Nova firmware each feature needs, including where Nova 5.24 differs from 5.23.
 
-`docs\RX12-RX8-protocol.md` is the receiver protocol behind the Wireless Receivers page (`receivers.cpp` and `wireless.cpp`), checked against the RX12 and MRX firmware and captures from a real RX8.
+`docs\RX12-RX8-protocol.md` is the receiver protocol behind the RX8 / RX12 and Nova Receivers pages (`receivers.cpp` and `wireless.cpp`), checked against the RX12 and MRX firmware and captures from a real RX8.
 
 `Reference\lua\remote\pages` is the old screen layout. `Reference\lua\settings` and `Reference\lua\serial` are the old setting names and packet code.
 

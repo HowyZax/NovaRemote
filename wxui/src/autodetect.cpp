@@ -47,7 +47,7 @@ void AutoDetect::start(const std::vector<std::string>& ports, const std::vector<
                 std::string buf;
                 std::string version;
                 bool found = false;
-                bool receiver = false;
+                bool nova = false;   // a Nova 5.26 can also forward receiver packets
                 auto keepVersion = [&](uint8_t cmd, const std::string& data) {
                     if (cmd == proto::cVersion && !data.empty())
                         version = data.substr(0, data.find('\0'));
@@ -66,7 +66,7 @@ void AutoDetect::start(const std::vector<std::string>& ports, const std::vector<
                         const bool fromReceiver = rx::IsReceiverPacket(cmd, data);
                         if (!fromReceiver && !IsNovaCommand(cmd)) return;
                         found = true;
-                        receiver = receiver || fromReceiver;
+                        nova = nova || !fromReceiver;
                         keepVersion(cmd, data);
                     });
                     if (found && version.empty()) {
@@ -85,7 +85,7 @@ void AutoDetect::start(const std::vector<std::string>& ports, const std::vector<
                 }
                 sp.close();
                 r.found = found;
-                r.note = found ? (!version.empty() ? version : receiver ? "receiver packets" : "Nova packets")
+                r.note = found ? (!version.empty() ? version : nova ? "Nova packets" : "receiver packets")
                                : (job->stop ? "cancelled" : "no answer");
             }
             std::lock_guard<std::mutex> g(job->lock);
