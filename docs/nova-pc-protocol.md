@@ -9,6 +9,14 @@ Sources: `Reference/NovaSide_v5.23/` in this repo (cited as NS:file:line), the N
 firmware (`Source/RemoteOasis.cpp`, `Source/Remote_PC.cpp`, `Source/Remote.cpp`), and
 `docs/RX12-RX8-protocol.md` for the shared ZaxLAN frame.
 
+## Firmware
+
+The features in this document up to 5.28 are in the
+[Nova v5.28 beta](https://drive.google.com/file/d/1Jajt3PuL7GL5esNeUfeSmrfFLRvn0p30/view?usp=drive_link)
+(`Nova_v5.28-BETA.zip`). The zip has `NovaProgFile_v5.28.bin`, the release notes, and
+`Docs/NotesForDevelopers.txt`, a plain-text summary of this document. To install, copy
+the `.bin` to a CF card, put it in the mirror slot, and hold STAR while powering on.
+
 ## The frame
 
 ZaxLAN, the same layout the receivers use:
