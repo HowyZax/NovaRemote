@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../Nova"
+		},
+		{
+			"path": "../supernova"
 		}
 	],
 	"settings": {}

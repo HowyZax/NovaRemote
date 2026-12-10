@@ -42,7 +42,7 @@ The port runs at 38400 baud, 8 data bits, odd parity, 1 stop bit. See
 ## Connecting, and the licence guardrail
 
 The PC announces itself with a `cVersion` (`0x20`) string of the form
-`PCnovaT-0.94.0#01.01`:
+`PCnovaT-0.94.1#01.01`:
 
 - `PCnova` is the tag the recorder looks for (NS:Remote.cpp, `PCGUIconnected()` checks
   `gPCGUI_Ver[2..3] == "no"`).

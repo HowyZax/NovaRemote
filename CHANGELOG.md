@@ -14,7 +14,19 @@ Each version has a part for users and a part for developers. The Nova firmware k
 
 On firmware older than 5.18, AES and RX inputs show their settings but changes are not sent.
 
-On 5.26 to 5.28, changing a frequency on the Nova Receivers page can crash the Nova ("RUNTIME ERROR ... task=DiskMan", cycle power to restart). The Nova's PC-link task ran out of stack while sending the new frequency to the MRX module. 5.29 fixes it; NovaRemote itself did not change.
+On 5.26 to 5.28, changing a frequency on the Nova Receivers page can crash the Nova ("RUNTIME ERROR ... task=DiskMan", cycle power to restart). The Nova's PC-link task ran out of stack while sending the new frequency to the MRX module. 5.29 fixes it, and NovaRemote 0.94.1 no longer sends frequency changes to 5.26 to 5.28.
+
+## 0.94.1 - Dec 10 2026
+
+### For users
+
+- On Nova firmware 5.26 to 5.28, clicking a channel on the Nova Receivers page no longer offers to change its frequency, because that could crash the Nova. It says to update the Nova to 5.29 instead. The page still shows the receivers, and the info line says frequency changes need 5.29.
+
+### For developers
+
+- `kNovaRxTuneFirmware` (529) in `app.cpp`: `editFrequency` shows a message instead of the frequency dialog for a Nova below it, so `cCHANNEL` is never sent to 5.26-5.28. `novaRxInfo` mentions the update on those versions.
+- The Nova 5.29 fix is in the Nova repo: `SetRxFreqFromPC` no longer calls `UIRefresh()` from the SCI port task, and the MRX send no longer puts an 8K `ZAXLAN_CMD_STRUCT` on that task's stack.
+- Not run against a Nova; checked by building only.
 
 ## 0.94.0 - Dec 3 2026
 

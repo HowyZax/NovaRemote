@@ -35,10 +35,12 @@
 // receiver gets no Nova handshake, and an RX8 gets cMODEBYTES every second
 // instead. Receiver packets from a Nova go to novaReceivers_, and the Nova keeps
 // sending them only while the Nova Receivers page sends cMODEBYTES each second.
-static const char* const kAppVersion = "0.94.0";
+static const char* const kAppVersion = "0.94.1";
 static const float kCommsTimeout = 3.f;
 static const float kReceiverDecideSecs = 1.5f;
 static const int kNovaRxFirmware = 526;  // first Nova that forwards its MRX modules
+// 5.26-5.28 can crash on cCHANNEL from the PC (SCI port task stack overflow), so never send it to them.
+static const int kNovaRxTuneFirmware = 529;
 // Nova 5.26 ignores a PC frequency outside 470.0-849.9 MHz (UpdateRxFreqCommon).
 static const int kNovaRxLowestFreq = 4700;
 static const int kNovaRxHighestFreq = 8499;
@@ -964,6 +966,14 @@ void MainFrame::editFrequency(bool nova, int module, int side) {
     const rx::Module& m = set.modules[module];
     if (device_ != owner || !m.present || (side == 1 && m.single)) return;
     if (nova && novaFirmware_ < kNovaRxFirmware) return;
+    if (nova && novaFirmware_ < kNovaRxTuneFirmware) {
+        wxMessageBox(wxString::Format("Nova firmware %d.%02d can crash when the PC changes a receiver frequency. "
+                                      "Update the Nova to %d.%02d or later, or change it on the Nova.",
+                                      novaFirmware_ / 100, novaFirmware_ % 100, kNovaRxTuneFirmware / 100,
+                                      kNovaRxTuneFirmware % 100),
+                     "Frequency", wxOK | wxICON_INFORMATION, this);
+        return;
+    }
     int lo = 0, hi = 0;
     set.frequencyRange(module, &lo, &hi);
     if (nova) {
@@ -1013,6 +1023,11 @@ std::string MainFrame::novaRxInfo(bool* alert) const {
     }
     if (!novaReceivers_.anyPresent()) return "Waiting for receiver data from the Nova...";
     *alert = false;
+    if (novaFirmware_ < kNovaRxTuneFirmware) {
+        std::snprintf(buf, sizeof(buf), "Nova receivers RX 1-8. Update the Nova to %d.%02d or later to change frequencies from here.",
+                      kNovaRxTuneFirmware / 100, kNovaRxTuneFirmware % 100);
+        return buf;
+    }
     return "Nova receivers RX 1-8. Click a channel to change its frequency (not in Japan mode).";
 }
 
