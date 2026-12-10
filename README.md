@@ -77,7 +77,7 @@ A click on a mix cell, an input control, record arm, sample rate, frame rate, pr
 
 NovaRemote also runs a Zaxcom RX12 or RX8 wireless receiver plugged in instead of a Nova. Set an RX12's serial port mode to REMOTE, or an RX8's RS422 MODE to PC_OR_NOVA_(38K_baud), then connect the same way. The RX8 / RX12 page opens by itself and shows each channel's frequency, RF, audio meters, transmitter, and battery. Click a channel to change its frequency.
 
-With a Nova on firmware 5.26 or later, the Nova Receivers tab shows the Nova's own MRX receivers (RX 1-8) the same way. Click a channel to change its frequency, except in Japan mode.
+With a Nova on firmware 5.26 or later, the Nova Receivers tab shows the Nova's own MRX receivers (RX 1-8) the same way. Click a channel to change its frequency, except in Japan mode. Changing a frequency needs Nova 5.29 or later; on 5.26 to 5.28 it can crash the Nova.
 
 ## Changing the program with Cursor
 

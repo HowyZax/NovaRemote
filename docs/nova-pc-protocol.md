@@ -11,11 +11,17 @@ firmware (`Source/RemoteOasis.cpp`, `Source/Remote_PC.cpp`, `Source/Remote.cpp`)
 
 ## Firmware
 
-The features in this document up to 5.28 are in the
-[Nova v5.28 beta](https://drive.google.com/file/d/1Jajt3PuL7GL5esNeUfeSmrfFLRvn0p30/view?usp=drive_link)
-(`Nova_v5.28-BETA.zip`). The zip has `NovaProgFile_v5.28.bin`, the release notes, and
+The features in this document up to 5.29 are in the Nova v5.29 beta
+(`Nova_v5.29-BETA.zip`) in the
+[Zaxcom Nova firmware folder](https://drive.google.com/drive/folders/1dwWq18Ii4md4HwiwqIk881tjSH8hrbj9).
+Older betas are in its `OldVersions` folder. The zip has `NovaProgFile_v5.29.bin`, the release notes, and
 `Docs/NotesForDevelopers.txt`, a plain-text summary of this document. To install, copy
 the `.bin` to a CF card, put it in the mirror slot, and hold STAR while powering on.
+
+Firmware 5.29 fixes a crash on 5.26 to 5.28 when a PC tunes one of the Nova's own
+receivers with `cCHANNEL`. The Nova shows "RUNTIME ERROR ... task=DiskMan" and needs a
+power cycle. Nothing changed in the protocol; don't send `cCHANNEL` to a Nova older
+than 5.29.
 
 ## The frame
 
@@ -66,7 +72,8 @@ Gate features on the firmware version, the way NovaRemote does:
 
 | Feature | Needs Nova firmware |
 |---|---|
-| Nova Receivers (MRX status, `cCHANNEL` tuning) | 5.26 |
+| Nova Receivers (MRX status) | 5.26 |
+| Nova Receivers tuning (`cCHANNEL`) | 5.29 (5.26-5.28 can crash) |
 | Transport over the PC link (`transport.*`) | 5.27 |
 | Output meters 7-8 on Nova2 (`cOutPeaks`) | 5.27 |
 | Output names (`SETTING_OUTPUTMIX_NAMES`, id 21) | 5.27 |

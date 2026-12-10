@@ -10,8 +10,11 @@ Each version has a part for users and a part for developers. The Nova firmware k
 | Change AES and RX inputs on Input Config | 5.18 or later |
 | Empty `cRequest` resends all settings | 5.24 or later |
 | Nova Receivers page | 5.26 or later |
+| Change a Nova receiver's frequency from the PC | 5.29 or later |
 
 On firmware older than 5.18, AES and RX inputs show their settings but changes are not sent.
+
+On 5.26 to 5.28, changing a frequency on the Nova Receivers page can crash the Nova ("RUNTIME ERROR ... task=DiskMan", cycle power to restart). The Nova's PC-link task ran out of stack while sending the new frequency to the MRX module. 5.29 fixes it; NovaRemote itself did not change.
 
 ## 0.94.0 - Dec 3 2026
 
