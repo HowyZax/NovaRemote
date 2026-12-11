@@ -11,10 +11,10 @@ firmware (`Source/RemoteOasis.cpp`, `Source/Remote_PC.cpp`, `Source/Remote.cpp`)
 
 ## Firmware
 
-The features in this document up to 5.29 are in the Nova v5.29 beta
-(`Nova_v5.29-BETA.zip`) in the
+The features in this document are in the Nova v5.30 beta
+(`Nova_v5.30-BETA.zip`) in the
 [Zaxcom Nova firmware folder](https://drive.google.com/drive/folders/1dwWq18Ii4md4HwiwqIk881tjSH8hrbj9).
-Older betas are in its `OldVersions` folder. The zip has `NovaProgFile_v5.29.bin`, the release notes, and
+Older betas are in its `OldVersions` folder. The zip has `NovaProgFile_v5.30.bin`, the release notes, and
 `Docs/NotesForDevelopers.txt`, a plain-text summary of this document. To install, copy
 the `.bin` to a CF card, put it in the mirror slot, and hold STAR while powering on.
 
