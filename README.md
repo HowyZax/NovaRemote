@@ -130,6 +130,8 @@ If a fast model already edited one of those files, revert the edit and run the s
 
 `docs\RX12-RX8-protocol.md` is the receiver protocol behind the RX8 / RX12 and Nova Receivers pages (`receivers.cpp` and `wireless.cpp`), checked against the RX12 and MRX firmware and captures from a real RX8.
 
+`docs\ubcmd\` is how to read the ZaxNet commands a Nova, and an ERX, put in the user bits of the timecode output. `ubcmd_demo.c` in that folder is a small reader copied from the Nova and ERX firmware.
+
 `Reference\lua\remote\pages` is the old screen layout. `Reference\lua\settings` and `Reference\lua\serial` are the old setting names and packet code.
 
 ## License

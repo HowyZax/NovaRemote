@@ -1,0 +1,20 @@
+# Nova GAIN, group 1, unit 5, raw code 100 (25.00 dB). The last word
+# of each command is the extra frame the LTC writer emits.
+FFFF0703
+810D0105
+64000000
+00000000
+# user bits between commands
+0A0B0C0D
+# Nova SCENE string "12A"
+FFFF0204
+01570000
+31324100
+00000000
+00000000
+# ERX timecode-port TAKE "T004" (16-bit pairs, low half first)
+FFFF0404
+02040309
+30345430
+00000000
+00000000
