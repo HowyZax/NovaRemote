@@ -2,6 +2,17 @@
 
 NovaRemote is a Windows and macOS remote for a Zaxcom Nova recorder. The program to build is the C++ project in `wxui\`. It uses wxWidgets 3.2.
 
+## Download
+
+To use NovaRemote without building it, get it from the [latest release](https://github.com/HowyZax/NovaRemote/releases/latest). No GitHub account is needed.
+
+- **Windows:** [NovaRemote-Windows.zip](https://github.com/HowyZax/NovaRemote/releases/latest/download/NovaRemote-Windows.zip). Unzip it and run `NovaRemote.exe`. Keep the two DLLs in the same folder. If Windows says `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install Microsoft's [x86 Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x86.exe). It must be the x86 one, even on 64-bit Windows.
+- **Mac (macOS 11 or later, Apple Silicon or Intel):** [NovaRemote-macOS.zip](https://github.com/HowyZax/NovaRemote/releases/latest/download/NovaRemote-macOS.zip). Unzip it and open `NovaRemote.app`. The app is not signed, so macOS blocks it the first time. On macOS 15 or later, try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway. On older versions, right-click the app, choose Open, and confirm.
+
+See [Run](#run) for connecting to the Nova.
+
+## Source layout
+
 Make changes in `wxui\` only. Everything under `Reference\` is there to read, not to edit:
 
 - `Reference\lua\` is the old screen and protocol scripts, kept so a page can be matched. They are not built and they are not linked into the program.
@@ -53,11 +64,11 @@ open build/NovaRemote.app
 
 `NOVAREMOTE_FETCH_WX=ON` downloads wxWidgets 3.2.12 and compiles it into the app, so the `.app` runs on any Mac without installing anything. The first build takes about ten minutes; after that only the program recompiles. If you already have `brew install wxwidgets`, leave the option off and it links against that instead.
 
-The app is not signed. The first time, right-click `NovaRemote.app`, choose Open, and confirm. The serial log is written to `~/Library/Application Support/NovaRemote/serial.log`.
+The app is not signed. If macOS blocks it, see [Download](#download). The serial log is written to `~/Library/Application Support/NovaRemote/serial.log`.
 
 ## Builds from GitHub
 
-Every push runs `.github\workflows\build.yml`, which builds the Windows exe and a universal (Apple Silicon and Intel) macOS app. Open the run under the repo's Actions tab and download `NovaRemote-Windows` or `NovaRemote-macOS` from its Artifacts. This is the way to get a Mac build without a Mac; it cannot test the serial link, only that the program compiles.
+Every push runs `.github\workflows\build.yml`, which builds the Windows exe and a universal (Apple Silicon and Intel) macOS app. Open the run under the repo's Actions tab and download `NovaRemote-Windows` or `NovaRemote-macOS` from its Artifacts. These are test builds: they need a GitHub sign-in and expire after 90 days, so send users to the [latest release](https://github.com/HowyZax/NovaRemote/releases/latest) instead. This is the way to get a Mac build without a Mac; it cannot test the serial link, only that the program compiles.
 
 ## Run
 

@@ -10,7 +10,7 @@ on:
 jobs:
   macos:
     name: macOS (universal, static wx)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -20,7 +20,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: wx-3.2.12-static-universal-${{ runner.os }}-${{ hashFiles('wxui/CMakeLists.txt') }}
+          key: wx-3.2.12-static-universal-macos-15-${{ hashFiles('wxui/CMakeLists.txt') }}
 
       - name: Configure
         run: >
