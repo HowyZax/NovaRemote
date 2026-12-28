@@ -128,6 +128,7 @@ copy /y "$(WX_DIR)\lib\vc14x_dll\wxmsw32u_core_vc14x.dll" "$(OutDir)"</Command>
     <ClInclude Include="src\receivers.h" />
     <ClInclude Include="src\serial.h" />
     <ClInclude Include="src\settings.h" />
+    <ClInclude Include="src\theme.h" />
     <ClInclude Include="src\ui.h" />
   </ItemGroup>
   <ItemGroup>

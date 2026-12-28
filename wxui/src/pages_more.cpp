@@ -1,10 +1,11 @@
-﻿// AI: Input Config uses the packed PC channel, 1-22, which is the index in the
+// AI: Input Config uses the packed PC channel, 1-22, which is the index in the
 // Nova dump. Analog and return match gChannelConfig. AES and RX do not: Nova
 // 5.18-5.23 store those writes without ConvertPCchanToNova, so the sink in
 // app.cpp sends them 10 higher on that firmware. Attack, decay, threshold,
 // ratio, and gain are the one input compressor at index {1}, shared by every channel.
 #include "pages.h"
 #include "meter.h"
+#include "theme.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -37,8 +38,8 @@ static std::unique_ptr<Button> MenuButton(const std::string& id, const std::stri
     auto b = std::make_unique<Button>();
     b->id = id;
     b->style = "tab";
-    b->background = Color::rgb(0x3a3a3a);
-    b->color = Color{ 230, 230, 230 };
+    b->background = theme::kButton;
+    b->color = theme::kText;
     auto bar = label.find('|');
     if (bar == std::string::npos) {
         b->title = label;
@@ -128,10 +129,12 @@ std::unique_ptr<Page> BuildMainMenuPage() {
         std::string id = s.substr(0, bar);
         std::string label = s.substr(bar + 1);
         auto b = MenuButton(id, label);
-        if (id == "Tone") CycleValue(b.get(), { "OFF", "ON" });
+        if (id == "Tone") {
+            CycleValue(b.get(), { "OFF", "ON" });
+            b->goldValue = true;
+        }
         if (id == "nav:Exit") {
-            b->background = Color{ 120, 0, 0 };
-            b->color = Color{ 255, 255, 255 };
+            b->background = theme::kAlert;
         }
         cells.push_back(std::move(b));
     }
@@ -140,14 +143,14 @@ std::unique_ptr<Page> BuildMainMenuPage() {
 
 std::unique_ptr<Page> BuildSetupPage() {
     const char* labels[] = {
-        "PreRecordSetup|Pre|Record",
+        "PreRecordSetup|Pre Record",
         "",
-        "Mp3Rec|MP3|Rec",
-        "HomeMeters|Home|Meters",
+        "Mp3Rec|MP3 Rec",
+        "HomeMeters|Home Meters",
         "",
         "SerialSetup|Serial",
         "SearchPorts|Search Serial Ports",
-        "IsoAtt|ISO|Attenuation",
+        "IsoAtt|ISO Attenuation",
         "",
         "",
         "",
@@ -177,6 +180,7 @@ std::unique_ptr<Page> BuildSetupPage() {
         if (id == "SerialSetup") { b->value = "none"; b->showValue = true; } // app.cpp sets the port
         // SearchPorts is an action button; app.cpp shows "searching..." on it only while probing.
         if (id == "IsoAtt") CycleValue(b.get(), { "OFF", "3 dB", "6 dB", "10 dB" });
+        b->goldValue = id != "SaveLayout" && id != "nav:About";
         cells.push_back(std::move(b));
     }
     return GridPage("Setup Menu", std::move(cells), 5);
@@ -201,8 +205,9 @@ std::unique_ptr<Page> BuildRecordPage() {
         cell->add(std::move(name));
         auto b = std::make_unique<Button>();
         b->id = "Arm" + std::to_string(i);
+        b->maxFont = 20;   // so ARMED and DISARMED are the same size
         b->title = "DISARMED";
-        b->color = Color{ 160, 160, 160 };
+        b->color = theme::kDim;
         cell->add(std::move(b));
         row->add(std::move(cell));
         if (i % columns == 0) page->add(std::move(row));
@@ -219,11 +224,11 @@ void SyncRecordPage(Page& page, const AppModel& m) {
         if (m.trackArmed[i - 1]) {
             b->title = "ARMED";
             b->color = NamedColor("orangered");
-            b->background = Color::rgb(0x300000);
+            b->background = theme::kRecBack;
         } else {
             b->title = "DISARMED";
-            b->color = Color{ 170, 170, 170 };
-            b->background = Color{ 0, 0, 0 };
+            b->color = theme::kDim;
+            b->background = theme::kButton;
         }
     }
 }

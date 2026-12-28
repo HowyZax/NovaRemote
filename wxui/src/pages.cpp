@@ -1,6 +1,7 @@
 #include "pages.h"
 #include "meter.h"
 #include "painter.h"
+#include "theme.h"
 #include <algorithm>
 
 static std::unique_ptr<Button> MakeButton(const std::string& id, const std::string& title,
@@ -26,6 +27,7 @@ static std::unique_ptr<Panel> MakeRow(float frac = 0) {
     auto row = std::make_unique<Panel>(LayoutDir::Row);
     row->style = "none";
     row->margin = 0;
+    row->gap = 6;
     if (frac > 0) row->fixedFrac = frac;
     return row;
 }
@@ -42,26 +44,25 @@ public:
         auto line = [&](float y, const std::string& label, const std::string& val, Color valColor) {
             Rect lr{ r.x, y, r.w * 0.4f, rowH };
             Rect vr{ r.x + r.w * 0.4f, y, r.w * 0.6f, rowH };
-            p.setFont(std::max(10, (int)(rowH * 0.8f)), true);
-            p.textIn(label, lr, "center", true, Color{ 255, 255, 255 });
-            p.setFont(std::max(10, (int)(rowH * 0.62f)));
+            p.setFont(std::max(10, (int)(rowH * 0.55f)));
+            p.textIn(label, lr, "left", true, theme::kDim);
+            p.setFont(std::max(10, (int)(rowH * 0.68f)), true);
             p.textIn(val, vr, "left", true, valColor);
         };
-        line(r.y, "TLOC", remaining, Color{ 255, 255, 255 });
-        line(r.y + rowH, "Elapsed", elapsed, NamedColor("darkgray"));
+        line(r.y + 2, "TLOC", remaining, theme::kText);
+        line(r.y + rowH - 2, "Elapsed", elapsed, theme::kDim);
     }
 };
 
 static std::unique_ptr<Button> MakeTab(const std::string& id, const std::string& label, float frac = 0) {
     auto b = std::make_unique<Button>();
     b->id = id;
-    b->style = "tab";
-    b->background = Color::rgb(0x555555);
-    b->color = NamedColor("lightgray");
+    b->style = "tab.nav";   // app.cpp switches the page being shown to tab.nav.active
+    b->background = theme::kTab;
+    b->color = theme::kTabText;
     auto bar = label.find('|');
     if (label.rfind("icon:", 0) == 0) {
         b->graphic = label.substr(5);
-        b->color = Color{ 255, 255, 255 };
     } else if (bar == std::string::npos) {
         b->title = label;
     } else {
@@ -76,11 +77,14 @@ static std::unique_ptr<Button> MakeTab(const std::string& id, const std::string&
 std::unique_ptr<Panel> BuildHeader() {
     auto header = std::make_unique<Panel>(LayoutDir::Row);
     header->id = "Header";
-    header->style = "bar";
-    header->background = Color::rgb(0x555555);
+    header->style = "tab.bar";
+    header->background = theme::kBar;
     header->margin = 0;
     header->add(MakeTab("TabHome", "icon:home", 0.12f));
-    header->add(MakeTab("TabBack", "icon:reply", 0.12f));
+    auto back = MakeTab("TabBack", "icon:reply", 0.12f);
+    back->style = "tab.back";
+    back->background = theme::kButton;
+    header->add(std::move(back));
     header->add(MakeTab("TabOutputMix", "Output|Mix"));
     header->add(MakeTab("TabTrackMix", "Track|Mix"));
     header->add(MakeTab("TabRecord", "Record|Enables"));
@@ -98,8 +102,8 @@ std::unique_ptr<Label> BuildStatusLine() {
     status->text = "Offline";
     status->align = "left";
     status->style = "fill";
-    status->background = Color::rgb(0x3c3c3c);
-    status->color = Color{ 210, 210, 210 };
+    status->background = theme::kBar;
+    status->color = theme::kDim;
     status->maxPx = 13;
     return status;
 }
@@ -123,17 +127,19 @@ std::unique_ptr<Page> BuildHomePage() {
     auto page = std::make_unique<Page>("Home");
     page->dir = LayoutDir::Column;
     page->style = "fill";
-    page->background = Color::rgb(0x505050);
-    page->margin = 1;
+    page->background = theme::kWindow;
+    page->margin = 6;
 
     auto body = std::make_unique<Panel>(LayoutDir::Row);
     body->style = "none";
     body->margin = 0;
+    body->gap = 8;
     body->weight = 1;
 
     auto left = std::make_unique<Panel>(LayoutDir::Column);
     left->style = "none";
-    left->margin = 1;
+    left->margin = 0;
+    left->gap = 6;
 
     auto top = MakeRow(0.15f);
     auto stop = MakeButton("StatusButton", "STOP");
@@ -177,13 +183,15 @@ std::unique_ptr<Page> BuildHomePage() {
 
     auto right = std::make_unique<Panel>(LayoutDir::Column);
     right->style = "none";
-    right->margin = 1;
+    right->margin = 0;
+    right->gap = 6;
 
     auto meters = std::make_unique<Panel>(LayoutDir::Column);
     meters->id = "MeterPanel";
     meters->style = "fill";
-    meters->background = Color::rgb(0x181818);
-    meters->margin = 1;
+    meters->background = theme::kWindow;
+    meters->margin = 0;
+    meters->gap = 4;
     auto scale = std::make_unique<MeterScale>();
     scale->fixedFrac = 1.f / (1.4f * 16);
     meters->add(std::move(scale));
@@ -209,10 +217,10 @@ std::unique_ptr<Page> BuildHomePage() {
     auto status = std::make_unique<Label>();
     status->id = "HomeStatus";
     status->style = "fill";
-    status->background = Color{ 255, 0, 0 };
-    status->color = Color{ 255, 255, 255 };
+    status->background = theme::kAlert;
+    status->color = theme::kText;
     status->mono = true;
-    status->maxPx = 30;
+    status->maxPx = 24;
     status->fixedFrac = 0.06f;
     status->text = "Offline";
     page->add(std::move(status));
@@ -261,28 +269,28 @@ void SyncHomePage(Page& page, const AppModel& m) {
         if (m.transport == "record") {
             b->title = "REC";
             b->color = NamedColor("orangered");
-            b->background = Color::rgb(0x300000);
+            b->background = theme::kRecBack;
         } else if (m.transport == "play") {
             b->title = "PLAY";
-            b->color = Color::rgb(0x20F020);
-            b->background = Color::rgb(0x003000);
+            b->color = theme::kPlay;
+            b->background = theme::kPlayBack;
         } else {
             b->title = "STOP";
-            b->color = Color{ 255, 255, 255 };
-            b->background = Color{ 0, 0, 0 };
+            b->color = theme::kText;
+            b->background = theme::kButton;
         }
     }
     if (auto* tc = dynamic_cast<TimecodeView*>(page.find("timecode"))) {
         tc->text = m.timecode;
         if (m.transport == "record") {
-            tc->background = Color::rgb(0x300000);
+            tc->background = theme::kRecBack;
             tc->color = NamedColor("orangered");
         } else if (m.transport == "play") {
-            tc->background = Color::rgb(0x003000);
-            tc->color = Color::rgb(0x20F020);
+            tc->background = theme::kPlayBack;
+            tc->color = theme::kPlay;
         } else {
-            tc->background = Color::rgb(0x000020);
-            tc->color = Color::rgb(0xF0F0FF);
+            tc->background = theme::kWell;
+            tc->color = theme::kText;
         }
     }
     if (auto* b = AsButton(page.find("Headphone"))) b->value = m.headphone;
@@ -293,7 +301,7 @@ void SyncHomePage(Page& page, const AppModel& m) {
     }
     if (auto* s = dynamic_cast<Label*>(page.find("HomeStatus"))) {
         s->text = m.online ? m.status : "Offline";
-        s->background = m.online ? Color::rgb(0x606060) : Color{ 255, 0, 0 };
+        s->background = m.online ? theme::kBar : theme::kAlert;
     }
     if (auto* b = AsButton(page.find("SR"))) b->value = m.sampleRate;
     if (auto* b = AsButton(page.find("FR"))) b->value = m.frameRate;

@@ -1,5 +1,8 @@
 #include "painter.h"
+#include "theme.h"
 #include <algorithm>
+#include <cmath>
+#include <map>
 
 Painter::Painter(wxDC& dc)
     : dc_(dc)
@@ -30,11 +33,26 @@ void Painter::setPen(const std::string& name) { pen_ = NamedColor(name, pen_); }
 void Painter::setBrush(Color c) { (void)c; }
 
 void Painter::setFont(int pixelSize, bool bold, bool mono) {
-    if (pixelSize < 8) pixelSize = 8;
+    px_ = std::max(8, pixelSize);
+    bold_ = bold;
     mono_ = mono;
-    font_ = wxFontInfo(wxSize(0, pixelSize))
-                .Family(mono ? wxFONTFAMILY_TELETYPE : wxFONTFAMILY_SWISS)
-                .Weight(bold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
+    // Every page draws again 20 times a second, and making a font is slow, so keep them.
+    // Never freed: wxWidgets is already shut down when statics are destroyed.
+    static auto& fonts = *new std::map<int, wxFont>;
+    wxFont& f = fonts[px_ * 4 + (bold ? 2 : 0) + (mono ? 1 : 0)];
+    if (!f.IsOk()) {
+        wxFontInfo info(wxSize(0, px_));
+        info.Family(mono ? wxFONTFAMILY_TELETYPE : wxFONTFAMILY_SWISS);
+#if defined(__WXMSW__)
+        info.FaceName(mono ? "Consolas" : bold ? "Segoe UI Semibold" : "Segoe UI");
+        if (mono && bold) info.Bold();
+#else
+        if (mono) info.FaceName("Menlo");
+        if (bold) info.Bold();
+#endif
+        f = wxFont(info);
+    }
+    font_ = f;
     dc_.SetFont(font_);
 }
 
@@ -52,45 +70,38 @@ void Painter::fillRect(const Rect& r, const std::string& name) {
     fillRect(r, NamedColor(name));
 }
 
-void Painter::drawRounded(const Rect& r, Color fill, Color border, int radius, int borderSize) {
-    if (r.w <= 0 || r.h <= 0) return;
-    if (wxGraphicsContext* gc = makeGc()) {
-        gc->SetBrush(wxBrush(wx(fill)));
-        gc->SetPen(wxPen(wx(border), std::max(1, borderSize)));
-        gc->DrawRoundedRectangle(r.x, r.y, r.w - 1, r.h - 1, radius);
-        delete gc;
-        return;
-    }
-    dc_.SetBrush(wxBrush(wx(fill)));
-    dc_.SetPen(wxPen(wx(border), std::max(1, borderSize)));
-    dc_.DrawRoundedRectangle((int)r.x, (int)r.y, (int)r.w, (int)r.h, radius);
-}
-
-void Painter::gradientRounded(const Rect& r, const std::vector<std::pair<float, Color>>& stops,
-                              Color border, int radius, int borderSize) {
-    if (r.w <= 0 || r.h <= 0 || stops.size() < 2) return;
+// Two fills, border then face, on whole pixels. A pen would straddle pixels and blur.
+void Painter::drawRounded(const Rect& in, Color fill, Color border, int radius, int borderSize) {
+    const float x = std::ceil(in.x), y = std::ceil(in.y);
+    const float w = std::floor(in.right()) - x, h = std::floor(in.bottom()) - y;
+    if (w <= 0 || h <= 0) return;
     wxGraphicsContext* gc = makeGc();
     if (!gc) {
-        drawRounded(r, stops[stops.size() / 2].second, border, radius, borderSize);
+        fillRect(Rect{ x, y, w, h }, fill);
         return;
     }
-    wxGraphicsGradientStops gs(wx(stops.front().second), wx(stops.back().second));
-    for (size_t i = 1; i + 1 < stops.size(); ++i)
-        gs.Add(wx(stops[i].second), stops[i].first);
-    gc->SetBrush(gc->CreateLinearGradientBrush(r.x, r.y, r.x, r.y + r.h, gs));
-    if (borderSize > 0) gc->SetPen(wxPen(wx(border), borderSize));
-    else gc->SetPen(*wxTRANSPARENT_PEN);
-    gc->DrawRoundedRectangle(r.x, r.y, r.w - 1, r.h - 1, radius);
+    gc->SetPen(*wxTRANSPARENT_PEN);
+    const double b = borderSize;
+    if (b > 0) {
+        gc->SetBrush(wxBrush(wx(border)));
+        gc->DrawRoundedRectangle(x, y, w, h, radius);
+    }
+    if (w > 2 * b && h > 2 * b) {
+        gc->SetBrush(wxBrush(wx(fill)));
+        gc->DrawRoundedRectangle(x + b, y + b, w - 2 * b, h - 2 * b, std::max(1.0, radius - b));
+    }
     delete gc;
 }
-
 void Painter::polyline(const std::vector<std::pair<float, float>>& pts, Color c, int width) {
     if (pts.size() < 2) return;
-    std::vector<wxPoint> w;
-    w.reserve(pts.size());
-    for (auto& pt : pts) w.emplace_back((int)pt.first, (int)pt.second);
-    dc_.SetPen(wxPen(wx(c), width));
-    dc_.DrawLines((int)w.size(), w.data());
+    wxGraphicsContext* gc = makeGc();
+    if (!gc) return;
+    wxGraphicsPath path = gc->CreatePath();
+    path.MoveToPoint(pts[0].first, pts[0].second);
+    for (size_t i = 1; i < pts.size(); ++i) path.AddLineToPoint(pts[i].first, pts[i].second);
+    gc->SetPen(wxPen(wx(c), width));
+    gc->StrokePath(path);
+    delete gc;
 }
 
 void Painter::icon(const std::string& name, const Rect& r, Color c) {
@@ -144,107 +155,60 @@ void Painter::icon(const std::string& name, const Rect& r, Color c) {
 
 void Painter::styledRect(const Rect& r, const std::string& style, Color color,
                          const std::string& state) {
-    // Same as QColor::lighter(factor): scale brightness, spill the excess into the other channels.
-    auto qtLighter = [](Color c, int factor) {
-        int mx = std::max({ (int)c.r, (int)c.g, (int)c.b });
-        if (mx == 0) return c;
-        int v = mx * factor / 100;
-        if (v <= 255) {
-            auto s = [&](unsigned char ch) { return (unsigned char)std::min(255, ch * factor / 100); };
-            return Color{ s(c.r), s(c.g), s(c.b), c.a };
-        }
-        int overflow = v - 255;
-        auto s = [&](unsigned char ch) {
-            int x = ch * 255 / mx;
-            x += (255 - x) * overflow / std::max(1, v);
-            return (unsigned char)std::min(255, x);
-        };
-        return Color{ s(c.r), s(c.g), s(c.b), c.a };
-    };
-    Color c0 = color;
-    Color c1 = c0;
-    Color c2 = c0;
-    if (c0.lightness() == 0) {
-        c0 = Color::rgb(0x262626);
-        c1 = Color::rgb(0x353535);
-        c2 = Color::rgb(0x6f6f6f);
-    } else if (c0.lightness() > 200) {
-        c1 = qtLighter(c0, 105);
-        c2 = qtLighter(c0, 120);
-    } else if (c0.lightness() > 100) {
-        c1 = qtLighter(c0, 110);
-        c2 = qtLighter(c0, 130);
-    } else {
-        c1 = qtLighter(c0, 115);
-        c2 = qtLighter(c0, 140);
-    }
-
-    int radius = 3;
-    int border = 1;
-    Color borderColor = Color::rgb(0x333333);
-
-    if (style == "panel.gradient") {
-        gradientRounded(r, { { 0.f, c1 }, { 0.05f, c0 }, { 1.f, c2 } }, Color{ 255, 255, 255 }, 8, 1);
-        return;
-    }
-    if (style == "panel.bg") {
-        drawRounded(r, color, Color::rgb(0x555555), 4, 1);
-        return;
-    }
-    if (style == "cell.panel") {
-        drawRounded(r, color, color, 4, 1);
-        return;
-    }
-    if (style == "button.cell") {
-        if (state == "down")
-            drawRounded(r, c1, borderColor, radius, border);
-        else
-            gradientRounded(r, { { 0.f, c2 }, { 0.5f, c0 }, { 1.f, c1 } }, borderColor, radius, border);
-        return;
-    }
-    if (style == "button.selected" && state != "down") {
-        gradientRounded(r, { { 0.f, Color{ 255, 255, 255 } }, { 0.05f, c2 }, { 0.49f, c1 }, { 0.50f, c0 }, { 1.f, c0 } },
-                        Color::rgb(0x00C000), 3, 2);
-        return;
-    }
     if (style == "fill" || style == "bar") {
         fillRect(r, color);
         return;
     }
-    if (style == "panel" || style == "panel.flat") {
-        radius = (style == "panel.flat") ? 0 : 8;
-        borderColor = Color{ 255, 255, 255 };
-        drawRounded(r, color, borderColor, radius, border);
+    const bool plain = color.lightness() == 0;   // black means no color was chosen
+    if (style == "panel" || style == "panel.bg") {
+        drawRounded(r, plain ? theme::kPanel : color, theme::kLine, 8, 1);
+        return;
+    }
+    if (style == "panel.tint") {
+        drawRounded(r, theme::mix(theme::kPanel, color, 0.10f), theme::mix(theme::kPanel, color, 0.55f), 8, 1);
         return;
     }
     if (style == "timecode") {
-        drawRounded(r, color, Color::rgb(0x60626F), 3, 1);
+        drawRounded(r, color, theme::kLine, 8, 1);
         return;
     }
 
-    if (state == "down") {
-        drawRounded(r, c1, borderColor, radius, border);
+    Color face = plain ? theme::kButton : color;
+    if (state == "down") face = theme::mix(face, theme::kWell, 0.35f);
+    else if (state == "hover") face = face.lighter(10);
+
+    if (style == "tab.bar") {
+        fillRect(r, color);
+        fillRect(Rect{ r.x, r.bottom() - 3, r.w, 3 }, theme::kTabOn);
         return;
     }
-
-    if (style.rfind("button", 0) == 0 || style == "tab") {
-        if (wxGraphicsContext* gc = makeGc()) {
-            wxGraphicsGradientStops stops(*wxWHITE, wx(c0));
-            stops.Add(wx(c2), 0.05f);
-            stops.Add(wx(c1), 0.49f);
-            stops.Add(wx(c0), 0.50f);
-            gc->SetBrush(gc->CreateLinearGradientBrush(
-                r.x, r.y, r.x, r.y + r.h, stops));
-            gc->SetPen(wxPen(wx(borderColor), border));
-            gc->DrawRoundedRectangle(r.x, r.y, r.w - 1, r.h - 1, radius);
-            delete gc;
-            return;
-        }
+    if (style == "tab.nav" || style == "tab.nav.active") {
+        // Round at the top, cut off square at the bottom. The tab being shown stands
+        // taller and runs into the line under the tabs, which is the same color.
+        const bool active = style == "tab.nav.active";
+        const Rect old = clip_;
+        const float top = active ? 2.f : 7.f;
+        setClip(Rect{ r.x, r.y, r.w, r.h - (active ? 0.f : 3.f) });
+        drawRounded(Rect{ r.x + 2, r.y + top, r.w - 4, r.h - top + 12 }, face,
+                    active ? face : theme::mix(face, theme::kText, 0.22f), 9, 1);
+        setClip(old);
+        return;
     }
-
-    drawRounded(r, color, borderColor, radius, border);
+    if (style == "tab.back") {   // goes back a page, so it is a button and not a tab
+        drawRounded(Rect{ r.x + 8, r.y + 7, r.w - 16, r.h - 15 }, face, theme::mix(face, theme::kText, 0.28f), 6, 1);
+        return;
+    }
+    if (style == "cell.panel") {
+        drawRounded(r, face, face, 6, 0);
+        return;
+    }
+    if (style == "button.selected") {
+        drawRounded(r, theme::mix(face, theme::kAccent, 0.22f), theme::kAccent, 6, 2);
+        return;
+    }
+    // button, button.cell, tab
+    drawRounded(r, face, theme::mix(face, theme::kText, 0.28f), 6, 1);
 }
-
 void Painter::box(const Rect& r, Color c) {
     if (r.w <= 0 || r.h <= 0) return;
     dc_.SetBrush(*wxTRANSPARENT_BRUSH);
@@ -271,15 +235,18 @@ void Painter::textIn(const std::string& s, const Rect& r,
                      const std::string& align, bool fit, Color color) {
     if (s.empty() || r.w <= 1 || r.h <= 1) return;
     dc_.SetFont(font_);
-    const bool bold = font_.GetWeight() == wxFONTWEIGHT_BOLD;
     wxString ws = wxString::FromUTF8(s.c_str());
     wxSize sz = dc_.GetTextExtent(ws);
     if (fit) {
-        int px = font_.GetPixelSize().GetHeight();
-        if (px < 8) px = std::max(8, font_.GetPointSize());
-        while (px > 8 && (sz.x > r.w || sz.y > r.h)) {
-            --px;
-            setFont(px, bold, mono_);
+        // Jump near the size that fits, then step down.
+        const float ratio = std::min(sz.x > 0 ? r.w / sz.x : 1.f, sz.y > 0 ? (r.h + 4) / sz.y : 1.f);
+        if (ratio < 1.f) {
+            setFont((int)std::ceil(px_ * ratio) + 1, bold_, mono_);
+            sz = dc_.GetTextExtent(ws);
+        }
+        // Segoe UI has empty space above and below the letters, so let it overhang a little.
+        while (px_ > 8 && (sz.x > r.w || sz.y > r.h + 4)) {
+            setFont(px_ - 1, bold_, mono_);
             sz = dc_.GetTextExtent(ws);
         }
     }
@@ -288,7 +255,6 @@ void Painter::textIn(const std::string& s, const Rect& r,
     if (align == "center") x = r.x + (r.w - sz.x) * 0.5f;
     else if (align == "right") x = r.right() - sz.x;
     else if (align == "left") x = r.x + 4;
-    if (y < r.y) y = r.y;
     dc_.SetTextForeground(wx(color));
     wxDCClipper clip(dc_, (int)r.x, (int)r.y, (int)r.w, (int)r.h);
     dc_.DrawText(ws, (int)x, (int)y);

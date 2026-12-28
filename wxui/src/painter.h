@@ -24,7 +24,7 @@ public:
     void fillRect(const Rect& r, Color c);
     void fillRect(const Rect& r, const std::string& name);
 
-    // Styled fill matching Qt lpainter button/panel/timecode looks.
+    // The background of a control: buttons, tabs, panels, timecode. state is up, hover or down.
     void styledRect(const Rect& r, const std::string& style, Color color,
                     const std::string& state = "up");
 
@@ -47,11 +47,11 @@ private:
     Rect clip_;
     Color pen_{ 255, 255, 255 };
     wxFont font_;
+    int px_ = 12;
+    bool bold_ = false;
     bool mono_ = false;
 
     wxColour wx(Color c) const { return wxColour(c.r, c.g, c.b, c.a); }
     void drawRounded(const Rect& r, Color fill, Color border, int radius, int borderSize);
-    void gradientRounded(const Rect& r, const std::vector<std::pair<float, Color>>& stops,
-                         Color border, int radius, int borderSize);
     wxGraphicsContext* makeGc();
 };

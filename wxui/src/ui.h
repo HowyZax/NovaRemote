@@ -34,7 +34,8 @@ public:
 
     std::vector<std::unique_ptr<Control>> children;
     LayoutDir dir = LayoutDir::Column;
-    float margin = 4.f;
+    float margin = 4.f;     // around the children
+    float gap = -1.f;       // between the children, -1 = same as margin
 };
 
 class Panel : public Control {
@@ -58,11 +59,16 @@ public:
     std::string value;
     bool showValue = false;
     bool centerTitle = false;  // big centered title over a gold value (FADER / PHASE style)
+    bool goldValue = false;    // tab style: the second line is a value, not part of the name
     int maxFont = 0;           // cap for single-line titles, 0 = default
     bool button1Line = false;  // Home-page style: small label in the top quarter, large gold value
     std::string graphic;       // icon drawn instead of the title (see Painter::icon)
     bool pressed = false;
+    bool hover = false;
     std::function<void()> click;
+
+    // Only these light up under the mouse.
+    virtual bool clickable() const { return (bool)click; }
 
     Button();
     void onPaintContents(Painter& p) override;

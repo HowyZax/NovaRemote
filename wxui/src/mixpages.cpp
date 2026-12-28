@@ -1,6 +1,7 @@
 #include "pages.h"
 #include "painter.h"
 #include "settings.h"
+#include "theme.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,10 +11,13 @@
 
 namespace {
 
-const Color kOutputMix = Color::rgb(0x32CD32);  // limegreen
-const Color kTrackMix = Color::rgb(0x4169E1);   // royalblue
-const Color kPlum = Color::rgb(0xDDA0DD);
-const Color kPanelBg = Color::rgb(0x3a3a3a);
+const Color kOutputMix = Color::rgb(0x4CC46E);  // green, as the old remote
+const Color kTrackMix = Color::rgb(0x6C9BFF);   // blue
+const Color kPlum = Color::rgb(0xCFA0E0);
+const Color kReturn = Color::rgb(0xA9B6C6);
+
+// A cell that is on is filled with its color. Off is dark with a hint of it.
+Color CellBack(Color c, bool on) { return on ? c : theme::mix(theme::kButton, c, 0.10f); }
 
 struct MixFlags {
     bool on = false;
@@ -158,6 +162,12 @@ public:
     int source() const { return source_; }
     std::string key() const { return std::string(1, kind_) + std::to_string(num_); }
 
+    bool clickable() const override { return true; }
+    void paint(Painter& p) override {
+        background = CellBack(page_->mixColor, flags().on);
+        Button::paint(p);
+    }
+
     void onClick() override {
         MixFlags& f = flags();
         bool post = page_->post;
@@ -183,12 +193,12 @@ public:
         const MixFlags& f = flags();
         const bool small = !f.on;
         Rect r = bounds.shrink(5, 3);
-        Rect body = small ? Rect{ r.x, r.y, r.w, r.h * 0.4f } : r;
-        const Color ink = small ? Color{ 255, 255, 255 } : Color{ 0, 0, 0 };
+        const Rect body = r;
+        const Color ink = small ? theme::kDim : theme::kInk;
 
         float x = body.x;
         if (kind_ == 'A' || kind_ == 'D') {
-            float gs = std::min(body.h * (small ? 1.f : 0.6f), body.w * 0.3f);
+            float gs = std::min(body.h * (small ? 0.4f : 0.6f), body.w * 0.3f);
             Rect g{ x + 2, body.y + (body.h - gs) * 0.5f, gs, gs };
             if (kind_ == 'A') DrawSine(p, g, ink);
             else DrawPulse(p, g, ink);
@@ -202,10 +212,10 @@ public:
         }
         const std::string text = label();
         if (small)
-            p.setFont(std::min(16, std::max(10, (int)(body.h * 0.8f))), true);
+            p.setFont((int)std::min(std::clamp(body.h * 0.2f, 17.f, 24.f), std::max(11.f, body.h * 0.4f)), true);
         else
-            p.setFont(std::min(30, std::max(12, (int)(body.h * 0.5f))), true);
-        const bool left = small || kind_ == 'A' || kind_ == 'D';
+            p.setFont((int)std::min(std::clamp(body.h * 0.3f, 26.f, 36.f), std::max(12.f, body.h * 0.5f)), true);
+        const bool left = kind_ == 'A' || kind_ == 'D';
         p.textIn(text, tr, left ? "left" : "center", true, ink);
         if (f.on && f.invert) {
             wxSize sz = p.textBounds(text);
@@ -247,6 +257,7 @@ public:
     }
     const std::string& key() const { return key_; }
     const std::string& setting() const { return setting_; }
+    bool clickable() const override { return true; }
     void onClick() override {
         int& v = page_->aux[page_->which][key_];
         v = (v + 1) % (int)values_.size();
@@ -311,8 +322,9 @@ std::unique_ptr<Panel> AuxGroup(MixPage* page, const std::vector<AuxSpec>& specs
     for (const AuxSpec& a : specs) {
         auto cell = Column(1);
         cell->style = "cell.panel";
-        cell->background = Color::rgb(0x101010);
+        cell->background = theme::kWell;
         auto label = Caption(a.title, 14);
+        label->color = theme::kDim;
         label->fixedFrac = 0.4f;
         cell->add(std::move(label));
         auto aux = std::make_unique<AuxCell>(page, a.title, a.setting, a.values);
@@ -384,12 +396,10 @@ std::unique_ptr<Page> BuildMix(const MixSpec& spec) {
     side->add(std::move(phase));
     main->add(std::move(side));
 
-    auto frame = Column(8);
-    frame->style = "panel.bg";
-    frame->background = kPanelBg;
+    auto frame = Column(0);
 
     auto mix = Column(8);
-    mix->style = "panel.gradient";
+    mix->style = "panel.tint";
     mix->background = spec.color;
 
     auto head = Row(4);
@@ -423,12 +433,12 @@ std::unique_ptr<Page> BuildMix(const MixSpec& spec) {
 
     auto pick = Row(6);
     pick->style = "panel.bg";
-    pick->background = kPanelBg;
+    pick->background = theme::kPanel;
     pick->fixedFrac = 0.25f;
     auto cap = Column(4);
     cap->fixedFrac = 0.2f;
-    cap->add(Caption(spec.selectWord, 26));
-    cap->add(Caption("Select", 26));
+    cap->add(Caption(std::string(spec.selectWord) + " select", 22));
+    cap->children.back()->color = theme::kDim;
     pick->add(std::move(cap));
     auto cells = Column(3);
     const int perRow = spec.busCount / spec.selectRows;
@@ -498,7 +508,12 @@ public:
     HpCell(Color bg, HpPage* page, std::string setting, int chan)
         : page_(page), setting_(std::move(setting)), chan_(chan) {
         style = "button.cell";
-        background = bg;
+        color_ = bg;
+    }
+    bool clickable() const override { return true; }
+    void paint(Painter& p) override {
+        background = CellBack(color_, !value.empty());
+        Button::paint(p);
     }
     int chan() const { return chan_; }
     const std::string& setting() const { return setting_; }
@@ -512,7 +527,7 @@ public:
         if (value.empty()) return;
         Rect r = bounds.shrink(4, 2);
         p.setFont(std::min(26, std::max(12, (int)(r.h * 0.6f))), true);
-        p.textIn(value, r, "center", true, Color{ 255, 255, 255 });
+        p.textIn(value, r, "center", true, theme::kInk);
     }
 
 private:
@@ -520,6 +535,7 @@ private:
     std::string setting_;
     int chan_;
     int menu_ = 0;
+    Color color_;
 };
 
 class HpPage : public Page {
@@ -631,7 +647,7 @@ std::unique_ptr<Page> BuildHeadphoneMixPage() {
 
     auto frame = Column(6);
     frame->style = "panel.bg";
-    frame->background = kPanelBg;
+    frame->background = theme::kPanel;
     const char* art = "TTTTTTTT|TTTTTTTT|OOOO--RR";
     std::map<char, int> count;
     std::vector<std::string> rows(1);
@@ -648,12 +664,13 @@ std::unique_ptr<Page> BuildHeadphoneMixPage() {
             }
             int n = ++count[k];
             const char* word = k == 'T' ? "TRACK " : k == 'O' ? "OUT " : "RET ";
-            Color bg = k == 'T' ? kPlum : k == 'O' ? kOutputMix : Color{ 0, 0, 0 };
+            Color bg = k == 'T' ? kPlum : k == 'O' ? kOutputMix : kReturn;
             auto cell = Column(2);
             cell->style = "cell.panel";
-            cell->background = Color::rgb(0x707070);
+            cell->background = theme::kWell;
             auto label = Caption(word + std::to_string(n), 14);
-            label->fixedFrac = 0.4f;
+            label->color = theme::kDim;
+            label->fixedFrac = 0.3f;
             cell->add(std::move(label));
             const char* setting = k == 'T' ? "hpmix.tracks" : k == 'O' ? "hpmix.outputs" : "hpmix.returns";
             auto button = std::make_unique<HpCell>(bg, hp, setting, n);

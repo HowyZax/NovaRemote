@@ -48,6 +48,7 @@ set(NOVAREMOTE_SOURCES
     src/receivers.h
     src/serial.h
     src/settings.h
+    src/theme.h
     src/ui.h)
 
 # Icon: res/NovaRemote.png is the 1024 px master; the .ico and .icns are made from it.

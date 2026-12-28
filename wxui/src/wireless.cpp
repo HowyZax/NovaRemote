@@ -9,6 +9,7 @@
 #include "meter.h"
 #include "painter.h"
 #include "receivers.h"
+#include "theme.h"
 
 #include <algorithm>
 #include <chrono>
@@ -21,7 +22,9 @@ namespace {
 constexpr int kModules = rx::Receivers::kMaxModules;
 constexpr int kRows = 4;
 
-const Color kWhite{ 255, 255, 255 };
+const Color kWhite = theme::kText;
+const Color kGood = Color::rgb(0x28BA62);
+const Color kBad = Color::rgb(0xEF4444);
 
 bool BlinkOff() {
     using namespace std::chrono;
@@ -38,8 +41,8 @@ void PaintSignal(Painter& p, const Rect& r, int rf, bool locked) {
     }
     if (barW < 1 || r.h < 4) return;
     const float level = std::clamp((rf - 30) / 50.f, 0.f, 1.f);
-    const Color on = locked ? Color::rgb(0x00BC00) : Color::rgb(0xB80000);
-    const Color off = locked ? Color{ 0, 0, 0 } : Color::rgb(0xD8C8C8);
+    const Color on = locked ? kGood : kBad;
+    const Color off = theme::mix(theme::kLine, on, locked ? 0.f : 0.25f);
     float x = r.x;
     for (int i = 1; i <= bars; ++i) {
         float h = r.h * i / (bars + 1);
@@ -56,15 +59,15 @@ void PaintBattery(Painter& p, const Rect& r, int battery, bool locked) {
     if (battery <= 1 && BlinkOff()) return;
     const float level = std::clamp(battery / 15.f, 0.f, 1.f);
     const bool low = level <= 0.25f;
-    p.fillRect(r, low ? Color::rgb(0xD8C8C8) : Color{ 0, 0, 0 });
-    p.fillRect(Rect{ r.x, r.y, r.w * level, r.h }, low ? Color::rgb(0xB80000) : Color::rgb(0x00BC00));
+    p.fillRect(r, low ? theme::mix(theme::kLine, kBad, 0.35f) : theme::kLine);
+    p.fillRect(Rect{ r.x, r.y, r.w * level, r.h }, low ? kBad : kGood);
 }
 
 Color TransportColor(int transport, bool locked) {
-    if (!locked) return Color::rgb(0x9A9A9A);
+    if (!locked) return theme::kDim;
     switch (transport) {
     case 1: return kWhite;
-    case 2: return Color::rgb(0x40E040);
+    case 2: return theme::kPlay;
     case 3: return NamedColor("orangered");
     default: return NamedColor("lightgray");
     }
@@ -87,8 +90,8 @@ public:
     }
 
     void onPaintContents(Painter& p) override {
-        const Color back = Color::rgb(locked ? 0x686666 : 0x806666);
-        p.styledRect(bounds, "cell.panel", pressed ? back.lighter(20) : back);
+        const Color back = Color::rgb(locked ? 0x2A2F37 : 0x43282B);
+        p.styledRect(bounds, "cell.panel", back, pressed ? "down" : hover ? "hover" : "up");
         const Rect r = bounds.shrink(5, 4);
         if (r.w < 24 || r.h < 48) return;
         const float lineH = std::clamp(r.h * 0.14f, 14.f, 30.f);
@@ -136,8 +139,8 @@ public:
 
         const Rect idBox{ tx.x, tx.y, std::min(tx.w * 0.25f, tx.h * 2.5f), tx.h };
         const Rect nameBox{ idBox.right() + 3, tx.y, tx.right() - idBox.right() - 3, tx.h };
-        p.fillRect(idBox, Color::rgb(0x444444));
-        p.fillRect(nameBox, Color::rgb(0x444444));
+        p.styledRect(idBox, "cell.panel", theme::kPanel);
+        p.styledRect(nameBox, "cell.panel", theme::kPanel);
         p.setFont((int)(tx.h * 0.75f), true);
         p.textIn(txId, idBox, "center", true, NamedColor("gold"));
         p.setFont((int)(tx.h * 0.75f), false);
@@ -152,7 +155,7 @@ public:
 
     RxModuleCell() : Panel(LayoutDir::Row) {
         style = "panel.bg";
-        background = Color::rgb(0x2A2A2A);
+        background = theme::kPanel;
         margin = 3;
     }
 };
@@ -210,7 +213,7 @@ std::unique_ptr<Page> BuildWirelessPage(const std::string& title, const std::str
     auto info = std::make_unique<Label>();
     info->id = "RxInfo";
     info->style = "fill";
-    info->background = Color::rgb(0x333333);
+    info->background = theme::kBar;
     info->bold = true;
     info->fixedFrac = 0.06f;
     page->info = info.get();
@@ -272,7 +275,7 @@ bool SyncWirelessPage(Page& page, const rx::Receivers& receivers, const std::str
         relayout = true;
     }
     rp->info->text = info;
-    rp->info->background = alert ? Color::rgb(0x960000) : Color::rgb(0x333333);
+    rp->info->background = alert ? theme::kAlert : theme::kBar;
     for (int m = 0; m < rp->shown; ++m) {
         const rx::Module& mod = receivers.modules[m];
         RxModuleCell* cell = rp->cells[m];

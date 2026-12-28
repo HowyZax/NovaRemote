@@ -19,6 +19,7 @@ private:
     Control* status_ = nullptr;
     Page* page_ = nullptr;
     Button* pressed_ = nullptr;
+    Button* hover_ = nullptr;
     wxBitmap backBuffer_;
     wxSize backBufferSize_{ 0, 0 };
 
@@ -31,4 +32,5 @@ private:
     void onSize(wxSizeEvent&);
     void onLeftDown(wxMouseEvent&);
     void onLeftUp(wxMouseEvent&);
+    void setHover(Button* b);
 };

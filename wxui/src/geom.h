@@ -47,12 +47,12 @@ inline Color NamedColor(const std::string& name, Color fallback = Color{ 0, 0, 0
     }
     if (name == "black") return Color{ 0, 0, 0 };
     if (name == "white") return Color{ 255, 255, 255 };
-    if (name == "gold") return Color{ 255, 215, 0 };
-    if (name == "orangered") return Color{ 255, 69, 0 };
-    if (name == "red") return Color{ 220, 0, 0 };
-    if (name == "yellow") return Color{ 220, 200, 0 };
-    if (name == "green") return Color{ 0, 180, 40 };
-    if (name == "darkgray" || name == "darkgrey") return Color{ 80, 80, 80 };
+    if (name == "gold") return Color{ 255, 203, 84 };
+    if (name == "orangered") return Color{ 255, 98, 77 };
+    if (name == "red") return Color{ 239, 68, 68 };
+    if (name == "yellow") return Color{ 234, 187, 28 };
+    if (name == "green") return Color{ 40, 186, 98 };
+    if (name == "darkgray" || name == "darkgrey") return Color{ 138, 147, 160 };
     if (name == "lightgray" || name == "lightgrey") return Color{ 180, 180, 180 };
     if (name == "gray" || name == "grey") return Color{ 96, 96, 96 };
     if (name == "on") return Color{ 240, 240, 255 };

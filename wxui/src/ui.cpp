@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "painter.h"
+#include "theme.h"
 #include <algorithm>
 #include <cctype>
 
@@ -36,6 +37,7 @@ void LayoutChildren(Control& parent, const Rect& r) {
     const float innerH = r.h - parent.margin * 2;
     const float axis = row ? innerW : innerH;
     const float cross = row ? innerH : innerW;
+    const float gap = parent.gap >= 0 ? parent.gap : parent.margin;
 
     float used = 0;
     float weightSum = 0;
@@ -49,7 +51,7 @@ void LayoutChildren(Control& parent, const Rect& r) {
             weightSum += ch->weight;
     }
     if (visibleN == 0) return;
-    used += parent.margin * (visibleN - 1);
+    used += gap * (visibleN - 1);
     float leftover = axis - used;
     if (leftover < 0) leftover = 0;
     if (weightSum <= 0) weightSum = 1;
@@ -66,7 +68,7 @@ void LayoutChildren(Control& parent, const Rect& r) {
         else
             cr = Rect{ r.x + parent.margin, pos, cross, span };
         ch->layout(cr);
-        pos += span + parent.margin;
+        pos += span + gap;
     }
 }
 
@@ -80,7 +82,7 @@ void Control::paint(Painter& p) {
     if (style != "none") {
         const char* state = "up";
         if (auto* b = dynamic_cast<Button*>(this))
-            if (b->pressed) state = "down";
+            state = b->pressed ? "down" : b->hover ? "hover" : "up";
         p.styledRect(bounds, style, background, state);
     }
     onPaintContents(p);
@@ -111,31 +113,38 @@ void Button::onPaintContents(Painter& p) {
         return;
     }
     if (button1Line) {
-        Rect head{ bounds.x + 2, bounds.y + 2, bounds.w - 8, bounds.h * 0.25f };
+        Rect head{ bounds.x + 4, bounds.y + 3, bounds.w - 8, std::max(bounds.h * 0.25f, 15.f) };
         if (!graphic.empty()) {
-            p.icon(graphic, Rect{ head.x + 4, head.y, head.h, head.h }, Color{ 255, 255, 255 });
+            p.icon(graphic, Rect{ head.x + 4, head.y + 1, head.h, head.h }, theme::kDim);
         } else if (!title.empty()) {
-            p.setFont(std::max(9, (int)(head.h * 0.95f)), true);
-            p.textIn(title, head, "left", true, Color{ 255, 255, 255 });
+            p.setFont(std::clamp((int)(head.h * 0.95f), 10, 15));
+            p.textIn(title, head, "left", false, theme::kDim);
         }
         Rect vr{ bounds.x, bounds.y + bounds.h * 0.25f, bounds.w, bounds.h * 0.75f };
         vr = vr.shrink(vr.w * 0.1f, vr.h * 0.05f);
         if (!value.empty()) {
-            p.setFont(std::max(10, (int)(vr.h * 0.95f)), true);
+            p.setFont(std::clamp((int)(vr.h * 0.78f), 12, 48), true);
             p.textIn(value, vr, "center", true, NamedColor("gold"));
         }
         return;
     }
-    if (style == "tab") {
+    if (style.compare(0, 3, "tab") == 0) {
         Rect inner = bounds.shrink(4, 3);
+        if (style.compare(0, 7, "tab.nav") == 0)   // inside the drawn tab, above the line
+            inner = Rect{ bounds.x + 3, bounds.y + 7, bounds.w - 6, bounds.h - 11 };
         if (showValue && !value.empty()) {
-            Rect top{ inner.x, inner.y, inner.w, inner.h * 0.48f };
-            Rect bot{ inner.x, inner.y + inner.h * 0.48f, inner.w, inner.h * 0.52f };
-            p.setFont(std::min(20, std::max(11, (int)(top.h * 0.75f))), true);
+            const float lineH = std::min(inner.h * 0.5f, 28.f);
+            Rect top{ inner.x, inner.vcenter() - lineH, inner.w, lineH };
+            Rect bot{ inner.x, inner.vcenter(), inner.w, lineH };
+            // One size for both lines, small enough for the longer one.
+            int px = std::min(19, std::max(11, (int)(lineH * 0.72f)));
+            p.setFont(px, true);
+            const float widest = (float)std::max(p.textBounds(title).x, p.textBounds(value).x);
+            if (widest > inner.w) p.setFont((int)(px * inner.w / widest), true);
             p.textIn(title, top, "center", true, color);
-            p.textIn(value, bot, "center", true, color);
+            p.textIn(value, bot, "center", true, goldValue ? NamedColor("gold") : color);
         } else {
-            p.setFont(std::min(18, std::max(12, (int)(inner.h * 0.42f))), true);
+            p.setFont(std::min(19, std::max(12, (int)(inner.h * 0.42f))), true);
             p.textIn(title, inner, "center", true, color);
         }
         return;
@@ -144,28 +153,28 @@ void Button::onPaintContents(Painter& p) {
     if (twoLine && centerTitle) {
         Rect top{ r.x, r.y + r.h * 0.12f, r.w, r.h * 0.40f };
         Rect bot{ r.x, r.y + r.h * 0.55f, r.w, r.h * 0.35f };
-        p.setFont(std::min(24, std::max(13, (int)(top.h * 0.75f))), true);
-        p.textIn(title, top, "center", true, Color{ 255, 255, 255 });
+        p.setFont(std::min(18, std::max(12, (int)(top.h * 0.6f))), true);
+        p.textIn(title, top, "center", true, theme::kDim);
         if (!value.empty()) {
-            p.setFont(std::min(17, std::max(11, (int)(bot.h * 0.7f))), true);
+            p.setFont(std::min(26, std::max(12, (int)(bot.h * 0.8f))), true);
             p.textIn(value, bot, "center", true, NamedColor("gold"));
         }
         return;
     }
     if (twoLine) {
-        const float topH = std::min(18.f, std::max(11.f, r.h * 0.30f));
+        const float topH = std::min(18.f, std::max(14.f, r.h * 0.30f));
         Rect top{ r.x, r.y, r.w, topH };
         Rect bot{ r.x, r.y + topH, r.w, r.h - topH };
         if (!title.empty()) {
-            p.setFont(11);
-            p.textIn(title, top, "left", true, Color{ 230, 230, 230 });
+            p.setFont(13);
+            p.textIn(title, Rect{ top.x - 4, top.y, top.w + 4, top.h }, "left", true, theme::kDim);
         }
         if (!value.empty()) {
-            p.setFont(std::min(36, std::max(14, (int)(bot.h * 0.70f))), true);
+            p.setFont((int)std::min(std::clamp(bot.h * 0.25f, 28.f, 44.f), std::max(14.f, bot.h * 0.62f)), true);
             p.textIn(value, bot, "center", true, NamedColor("gold"));
         }
     } else {
-        int cap = maxFont > 0 ? maxFont : 42;
+        int cap = maxFont > 0 ? maxFont : 36;
         p.setFont(std::min(cap, std::max(12, (int)(r.h * 0.48f))), true);
         p.textIn(title, r, "center", true, color);
     }
@@ -177,8 +186,8 @@ void Button::onClick() {
 
 TimecodeView::TimecodeView() {
     style = "timecode";
-    background = Color::rgb(0x000020);
-    color = Color::rgb(0xF0F0FF);
+    background = theme::kWell;
+    color = theme::kText;
 }
 
 void TimecodeView::onPaintContents(Painter& p) {
@@ -188,6 +197,6 @@ void TimecodeView::onPaintContents(Painter& p) {
 
 Page::Page(std::string n) : name(std::move(n)) {
     id = name;
-    style = "none";
-    background = Color{ 0, 0, 0 };
+    style = "fill";
+    background = theme::kWindow;
 }

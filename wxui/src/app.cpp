@@ -6,6 +6,7 @@
 #include "receivers.h"
 #include "serial.h"
 #include "settings.h"
+#include "theme.h"
 
 #include <wx/wx.h>
 #include <wx/config.h>
@@ -230,7 +231,7 @@ MainFrame::MainFrame()
 #ifdef __WXMSW__
     SetIcons(wxIconBundle("appicon", nullptr));   // res/NovaRemote.rc; macOS takes the bundle icon
 #endif
-    SetBackgroundColour(*wxBLACK);
+    SetBackgroundColour(wxColour(theme::kWindow.r, theme::kWindow.g, theme::kWindow.b));
     canvas_ = new Canvas(this);
     SetMinClientSize(wxSize(960, 600));
 
@@ -899,8 +900,12 @@ void MainFrame::highlightTabs() {
         { "TabMainMenu", mainMenu_.get() },
     };
     for (const Tab& tab : tabs) {
-        if (auto* b = dynamic_cast<Button*>(header_->find(tab.id)))
-            b->background = (current_ == tab.page) ? Color::rgb(0x707070) : Color::rgb(0x555555);
+        if (auto* b = dynamic_cast<Button*>(header_->find(tab.id))) {
+            const bool active = current_ == tab.page;
+            b->style = active ? "tab.nav.active" : "tab.nav";
+            b->background = active ? theme::kTabOn : theme::kTab;
+            b->color = active ? theme::kText : theme::kTabText;
+        }
     }
 }
 

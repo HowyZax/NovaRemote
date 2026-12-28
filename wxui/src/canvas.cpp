@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include "painter.h"
+#include "theme.h"
 #include <wx/dcmemory.h>
 #include <algorithm>
 
@@ -7,12 +8,16 @@ Canvas::Canvas(wxWindow* parent)
     : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxFULL_REPAINT_ON_RESIZE)
 {
     SetBackgroundStyle(wxBG_STYLE_PAINT);
-    SetBackgroundColour(*wxBLACK);
+    SetBackgroundColour(wxColour(theme::kWindow.r, theme::kWindow.g, theme::kWindow.b));
     Bind(wxEVT_PAINT, &Canvas::onPaint, this);
     Bind(wxEVT_ERASE_BACKGROUND, &Canvas::onErase, this);
     Bind(wxEVT_SIZE, &Canvas::onSize, this);
     Bind(wxEVT_LEFT_DOWN, &Canvas::onLeftDown, this);
     Bind(wxEVT_LEFT_UP, &Canvas::onLeftUp, this);
+    Bind(wxEVT_MOTION, [this](wxMouseEvent& e) {
+        setHover(dynamic_cast<Button*>(pick((float)e.GetX(), (float)e.GetY())));
+    });
+    Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent&) { setHover(nullptr); });
 }
 
 void Canvas::ensureBackBuffer(const wxSize& client) {
@@ -27,15 +32,15 @@ void Canvas::layoutChrome() {
     float w = (float)sz.x;
     float h = (float)sz.y;
     if (w < 1 || h < 1) return;
-    float headerH = header_ ? std::max(40.f, h * 0.1f) : 0.f;
-    float statusH = status_ ? 18.f : 0.f;
+    float headerH = header_ ? std::clamp(h * 0.1f, 40.f, 76.f) : 0.f;
+    float statusH = status_ ? 22.f : 0.f;
     if (header_) header_->layout(Rect{ 0, 0, w, headerH });
     if (page_) page_->layout(Rect{ 0, headerH, w, h - headerH - statusH });
     if (status_) status_->layout(Rect{ 0, h - statusH, w, statusH });
 }
 
 void Canvas::render(wxDC& dc) {
-    dc.SetBackground(*wxBLACK_BRUSH);
+    dc.SetBackground(wxBrush(wxColour(theme::kWindow.r, theme::kWindow.g, theme::kWindow.b)));
     dc.Clear();
     Painter p(dc);
     if (header_) header_->paint(p);
@@ -50,7 +55,17 @@ void Canvas::setChrome(Control* header, Control* status) {
     Refresh(false);
 }
 
+void Canvas::setHover(Button* b) {
+    if (b && !b->clickable()) b = nullptr;
+    if (b == hover_) return;
+    if (hover_) hover_->hover = false;
+    hover_ = b;
+    if (hover_) hover_->hover = true;
+    Refresh(false);
+}
+
 void Canvas::setPage(Page* page) {
+    setHover(nullptr);
     page_ = page;
     layoutChrome();
     Refresh(false);
