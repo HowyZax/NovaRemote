@@ -1,2 +1,38 @@
+#include <winver.h>
+
+// Keep both in step with kAppVersion in src/app.cpp.
+#define NR_VERSION_NUM 0,94,2,0
+#define NR_VERSION_STR "0.94.2"
+
 // The first icon is the one Explorer shows for NovaRemote.exe; app.cpp loads it by name.
 appicon ICON "NovaRemote.ico"
+
+// Explorer's Properties, Details tab. Virus scanners also look at it.
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION NR_VERSION_NUM
+PRODUCTVERSION NR_VERSION_NUM
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Zaxcom"
+            VALUE "FileDescription", "NovaRemote - remote control for the Zaxcom Nova"
+            VALUE "FileVersion", NR_VERSION_STR
+            VALUE "InternalName", "NovaRemote"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Zaxcom. MIT License."
+            VALUE "OriginalFilename", "NovaRemote.exe"
+            VALUE "ProductName", "NovaRemote"
+            VALUE "ProductVersion", NR_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

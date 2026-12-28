@@ -16,6 +16,21 @@ On firmware older than 5.18, AES and RX inputs show their settings but changes a
 
 On 5.26 to 5.28, changing a frequency on the Nova Receivers page can crash the Nova ("RUNTIME ERROR ... task=DiskMan", cycle power to restart). The Nova's PC-link task ran out of stack while sending the new frequency to the MRX module. 5.29 fixes it, and NovaRemote 0.94.1 no longer sends frequency changes to 5.26 to 5.28.
 
+## 0.94.2 - Dec 28 2026
+
+### For users
+
+- NovaRemote can be downloaded ready to run, for Windows and Mac, from the [latest release](https://github.com/HowyZax/NovaRemote/releases/latest). The README has the install steps.
+- `NovaRemote.exe` shows Zaxcom, the program name and the version in Explorer under Properties, Details. Windows Defender wrongly flagged the 0.94.1 download as `Trojan:Win32/Bearfoos.A!ml` until its definitions were updated. If that happens, update Windows Security and download again.
+- Nothing changed in how NovaRemote works with the Nova.
+
+### For developers
+
+- `wxui/res/NovaRemote.rc` has a `VERSIONINFO` block. Its two version defines must match `kAppVersion` in `app.cpp`.
+- The GitHub Mac build runs on `macos-15`, because GitHub no longer supports `macos-14`. No Mac app had been built since Oct 29.
+- `docs/ubcmd` describes the ZaxNet commands in the timecode user bits of a Nova and an ERX, with a demo reader.
+- The Windows program was built and started, but not run against a Nova. The Mac app was not run.
+
 ## 0.94.1 - Dec 10 2026
 
 ### For users
