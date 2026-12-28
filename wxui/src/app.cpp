@@ -37,7 +37,7 @@
 // instead. Receiver packets from a Nova go to novaReceivers_, and the Nova keeps
 // sending them only while the Nova Receivers page sends cMODEBYTES each second.
 // The version is also in res/NovaRemote.rc (two forms) and CMakeLists.txt; change them together.
-static const char* const kAppVersion = "0.94.2";
+static const char* const kAppVersion = "0.95.0";
 static const float kCommsTimeout = 3.f;
 static const float kReceiverDecideSecs = 1.5f;
 static const int kNovaRxFirmware = 526;  // first Nova that forwards its MRX modules

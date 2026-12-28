@@ -16,6 +16,26 @@ On firmware older than 5.18, AES and RX inputs show their settings but changes a
 
 On 5.26 to 5.28, changing a frequency on the Nova Receivers page can crash the Nova ("RUNTIME ERROR ... task=DiskMan", cycle power to restart). The Nova's PC-link task ran out of stack while sending the new frequency to the MRX module. 5.29 fixes it, and NovaRemote 0.94.1 no longer sends frequency changes to 5.26 to 5.28.
 
+## 0.95.0 - Dec 28 2026
+
+### For users
+
+- New look on every page: flat dark panels, cleaner fonts and softer colors. Every button is where it was.
+- The page tabs look like tabs, and the page being shown is blue. Buttons light up under the mouse.
+- On the mix pages, assigned sources are filled with color and the rest are dark.
+- Meters show faint green, yellow and red zones. A disarmed track has one line through it instead of three.
+- Setup buttons show their full names, such as Pre Record and ISO Attenuation.
+- Pages draw much faster.
+- Nothing changed in how NovaRemote works with the Nova.
+
+### For developers
+
+- `wxui/src/theme.h` holds the page colors. `NamedColor` in `geom.h` still holds the text and meter colors.
+- `Painter::setFont` keeps its fonts instead of making them again for every frame. Drawing Home at 1280x800 went from about 400 to 500 ms down to about 12 ms in a test renderer.
+- `Canvas` tracks the button under the mouse (`Button::hover`). Boxes that cannot be clicked do not light up.
+- `protocol`, `serial`, `settings` and `receivers` did not change, except the version in a comment in `protocol.h`.
+- Checked with sample data on Windows. The new look was not run against a Nova, and the Mac app was built but not run.
+
 ## 0.94.2 - Dec 28 2026
 
 ### For users

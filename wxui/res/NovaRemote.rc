@@ -1,8 +1,8 @@
 #include <winver.h>
 
 // Keep both in step with kAppVersion in src/app.cpp.
-#define NR_VERSION_NUM 0,94,2,0
-#define NR_VERSION_STR "0.94.2"
+#define NR_VERSION_NUM 0,95,0,0
+#define NR_VERSION_STR "0.95.0"
 
 // The first icon is the one Explorer shows for NovaRemote.exe; app.cpp loads it by name.
 appicon ICON "NovaRemote.ico"
